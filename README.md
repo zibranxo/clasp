@@ -10,7 +10,7 @@
 
 # CLASP — Claude API Switching Proxy
 
-**The rate-limit-aware, multi-provider AI gateway that lets you use Claude Code, Codex, and any Anthropic-compatible client with free-tier LLM endpoints — forever.**
+**A local proxy that routes compatible clients across configured LLM providers and manages request limits, retries, and failover where available.**
 
 [🚀 Quick Start](#-quick-start) · [📖 How It Works](#-how-it-works) · [⚙️ Configuration](#%EF%B8%8F-configuration) · [🌐 Providers](#-supported-providers-18) · [🤖 Remote Bots](#-remote-access--messaging-bots) · [🔍 SEO & Agent Discovery](#-seo--agent-discovery-index)
 
@@ -20,11 +20,11 @@
 
 ## 🧠 What is CLASP?
 
-**CLASP** (Claude API Switching Proxy) is an open-source, production-quality local AI gateway that sits between your AI coding assistant (Claude Code, Codex, Continue.dev, etc.) and the internet. It solves the #1 problem developers face when using free-tier LLM APIs: **constant `429 Too Many Requests` errors aborting your coding session**.
+**CLASP** (Claude API Switching Proxy) is an open-source local AI gateway that sits between your AI coding assistant (Claude Code, Codex, Continue.dev, etc.) and the internet. It solves the #1 problem developers face when using free-tier LLM APIs: **constant `429 Too Many Requests` errors aborting your coding session**.
 
-CLASP routes your AI requests across **18 upstream providers**, pre-emptively tracks rate limits with a mathematical **Token Bucket engine**, and absorbs 429 errors by buffering requests in a **priority queue** — keeping your client connected and your session alive without a single interruption.
+CLASP routes your AI requests across **18 upstream providers**, pre-emptively tracks rate limits with a mathematical **Token Bucket engine**, and absorbs 429 errors by buffering requests in a **priority queue** — which can reduce quota errors, but cannot guarantee uninterrupted sessions when upstream providers are unavailable or quotas are exhausted.
 
-> **Zero config, zero external dependencies, zero dropped sessions.** Just plug it in and code.
+> Configure provider credentials and routing before use. Requests can still fail when providers, keys, or quotas are unavailable.
 
 ---
 
@@ -74,7 +74,7 @@ uv run clasp server
 uv run clasp claude
 ```
 
-That's it. Claude Code is now proxied through CLASP. You will never see a 429 error again.
+Claude Code requests now pass through the local proxy. Upstream 429 responses may still occur when configured providers or keys have no capacity.
 
 ---
 
