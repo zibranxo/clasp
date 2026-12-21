@@ -116,7 +116,6 @@ class CircuitBreaker:
         OPEN, cooldown elapsed -> transitions to HALF_OPEN and returns
             True for exactly the first caller (claiming the probe slot);
             every other caller sees False until that probe's outcome is
-            every other caller sees False until that probe's outcome is
             recorded via record_success()/record_429()/record_timeout()/
             record_error().
         """
@@ -292,5 +291,5 @@ def get_cb_store() -> CircuitBreakerStore:
     return _default_cb_store
 
 
-def reset_global_cb_store() -> None:
-    _default_cb_store.reset_all()
+async def reset_global_cb_store() -> None:
+    await _default_cb_store.reset_all()
