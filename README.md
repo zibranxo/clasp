@@ -136,23 +136,23 @@ The config lives at `~/.clasp/config.yaml`. Generated automatically by `clasp in
 providers:
   - name: nvidia_nim
     api_keys:
-      - sk-nim-key-1
-      - sk-nim-key-2       # multiple keys = pooled quota
+      - <YOUR_NIM_KEY_1>
+      - <YOUR_NIM_KEY_2>   # multiple keys = pooled quota
     rpm_limit: 40
     tpm_limit: null
     soft_threshold: 0.80   # start queuing at 80% capacity
 
   - name: deepseek
-    api_keys: [sk-ds-xxxxx]
+    api_keys: [<YOUR_DEEPSEEK_KEY>]
     rpm_limit: 60
 
   - name: gemini
-    api_keys: [AIza-xxxxx]
+    api_keys: [<YOUR_GEMINI_KEY>]
     rpm_limit: 15
     tpm_limit: 1000000
 
   - name: groq
-    api_keys: [gsk_xxxxx]
+    api_keys: [<YOUR_GROQ_KEY>]
     rpm_limit: 30
 
 provider_chain:            # failover order
@@ -213,7 +213,7 @@ anthropic/{provider}/{model_id}
 # → Routes normally, thinking blocks enabled
 
 claude-3-clasp-no-thinking/{provider}/{model_id}
-# → Identical routing but skips extended thinking (~50% faster)
+# → Identical routing but skips extended thinking when supported
 ```
 
 **Example**: To use DeepSeek R1 without extended thinking:
@@ -255,13 +255,13 @@ web_fetch_allow_private_networks: false  # keep false for safety
 
 CLASP answers Claude Code's startup probes **locally** with zero-latency fabricated responses, eliminating unnecessary upstream round-trips:
 
-| Probe | What CLASP Does | Latency Saved |
+| Probe | What CLASP Does | Effect |
 |---|---|---|
-| Quota check | Returns instant OK | ~200-600ms |
-| Title generation | Returns `"Conversation"` | ~500ms–2s |
-| Shell prefix detection | Tokenizes locally | ~300-800ms |
-| Suggestion mode query | Returns empty response | ~200-500ms |
-| File path extraction | Parses statically from command | ~300-600ms |
+| Quota check | Returns instant OK | Avoids 1 upstream call |
+| Title generation | Returns `"Conversation"` | Avoids 1 LLM completion |
+| Shell prefix detection | Tokenizes locally | Avoids 1 classification call |
+| Suggestion mode query | Returns empty response | Avoids 1 upstream call |
+| File path extraction | Parses statically from command | Avoids 1 extraction call |
 
 Enable individually in config:
 ```yaml
@@ -539,8 +539,10 @@ clasp claude --print "refactor utils"  # Non-interactive
 ### `clasp status [--json]`
 One-line health snapshot of the rate limit engine.
 
+Example output:
+
 ```
-[CLASP] NIM(28/40 rpm) → Gemini | Queue:0 | Keys:3/4 healthy | 1.2k req today
+[CLASP] NIM(31/40 rpm) → Gemini-2.0-Flash | Queue: 0 | Keys: 3/4 healthy | 1,247 req today | Uptime: 4h 12m
 ```
 
 ### `clasp stop`
