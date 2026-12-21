@@ -8,12 +8,25 @@ from typing import Any
 
 from loguru import logger
 
-try:
-    import tiktoken
+_ENCODER_LOADED = False
+ENCODER: Any | None = None
 
-    ENCODER = tiktoken.get_encoding("cl100k_base")
-except Exception:
-    ENCODER = None
+
+def _get_encoder() -> Any | None:
+    """Lazy-load tiktoken encoding so imports never trigger network downloads."""
+    global _ENCODER_LOADED, ENCODER
+    if ENCODER is not None:
+        return ENCODER
+    if _ENCODER_LOADED:
+        return None
+    _ENCODER_LOADED = True
+    try:
+        import tiktoken
+
+        ENCODER = tiktoken.get_encoding("cl100k_base")
+    except Exception:
+        ENCODER = None
+    return ENCODER
 
 
 # Standard headers for Anthropic-style ``text/event-stream`` responses from this proxy.
@@ -413,14 +426,15 @@ class SSEBuilder:
     def estimate_output_tokens(self) -> int:
         accumulated_text = self.accumulated_text
         accumulated_reasoning = self.accumulated_reasoning
-        if ENCODER:
-            text_tokens = len(ENCODER.encode(accumulated_text))
-            reasoning_tokens = len(ENCODER.encode(accumulated_reasoning))
+        encoder = _get_encoder()
+        if encoder:
+            text_tokens = len(encoder.encode(accumulated_text))
+            reasoning_tokens = len(encoder.encode(accumulated_reasoning))
             tool_tokens = 0
             started_tool_count = 0
             for state in self.blocks.tool_states.values():
-                tool_tokens += len(ENCODER.encode(state.name))
-                tool_tokens += len(ENCODER.encode("".join(state.contents)))
+                tool_tokens += len(encoder.encode(state.name))
+                tool_tokens += len(encoder.encode("".join(state.contents)))
                 tool_tokens += 15
                 if state.started:
                     started_tool_count += 1
