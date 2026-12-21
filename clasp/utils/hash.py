@@ -89,7 +89,10 @@ def _extract_canonical(payload: dict[str, Any]) -> dict[str, Any]:
         value = payload.get(field, _ABSENT)
         if value is _ABSENT:
             continue  # omit absent keys so they don't affect the hash
-        out[field] = _canonicalise(value)
+        if field == "tools" and isinstance(value, list):
+            out[field] = _sort_tools(value)
+        else:
+            out[field] = _canonicalise(value)
     return out
 
 
@@ -118,23 +121,6 @@ def _sort_tools(tools: list[Any]) -> list[Any]:
             return str(t.get("name", ""))
         return ""
     return sorted((_canonicalise(t) for t in tools), key=_key)
-
-
-# Override: apply tool-name sort specifically for the "tools" field.
-_ORIGINAL_EXTRACT = _extract_canonical
-
-
-def _extract_canonical(payload: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
-    out: dict[str, Any] = {}
-    for field in _INCLUDED_FIELDS:
-        value = payload.get(field, _ABSENT)
-        if value is _ABSENT:
-            continue
-        if field == "tools" and isinstance(value, list):
-            out[field] = _sort_tools(value)
-        else:
-            out[field] = _canonicalise(value)
-    return out
 
 
 def _json_default(obj: Any) -> Any:
