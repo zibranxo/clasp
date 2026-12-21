@@ -370,13 +370,13 @@ class TestAnswerModelsDynamic(unittest.TestCase):
             
             # Should have the dynamic models in both formats
             self.assertIn("anthropic/gemini/gemini-model-1", model_ids)
-            self.assertIn("claude-3-freecc-no-thinking/gemini/gemini-model-1", model_ids)
+            self.assertIn("claude-3-clasp-no-thinking/gemini/gemini-model-1", model_ids)
             self.assertIn("anthropic/ollama/llama3", model_ids)
-            self.assertIn("claude-3-freecc-no-thinking/ollama/llama3", model_ids)
+            self.assertIn("claude-3-clasp-no-thinking/ollama/llama3", model_ids)
             
             # Should NOT have the anthropic provider models
             self.assertNotIn("anthropic/anthropic/claude-3-opus-20240229", model_ids)
-            self.assertNotIn("claude-3-freecc-no-thinking/anthropic/claude-3-opus-20240229", model_ids)
+            self.assertNotIn("claude-3-clasp-no-thinking/anthropic/claude-3-opus-20240229", model_ids)
 
 
 if __name__ == "__main__":

@@ -161,7 +161,7 @@ def resolve_model(
 
 def decode_gateway_model_id(model_name: str) -> tuple[str, str, bool] | None:
     """
-    Decodes f"anthropic/{provider}/{model}" or f"claude-3-freecc-no-thinking/{provider}/{model}".
+    Decodes f"anthropic/{provider}/{model}" or f"claude-3-clasp-no-thinking/{provider}/{model}".
     Returns (provider_name, model_slug, thinking_enabled) or None.
     """
     prefix, sep, remainder = model_name.partition("/")
@@ -171,7 +171,7 @@ def decode_gateway_model_id(model_name: str) -> tuple[str, str, bool] | None:
     prefix_lower = prefix.lower()
     if prefix_lower == "anthropic":
         thinking = True
-    elif prefix_lower == "claude-3-freecc-no-thinking":
+    elif prefix_lower == "claude-3-clasp-no-thinking":
         thinking = False
     else:
         return None

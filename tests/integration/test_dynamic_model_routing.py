@@ -204,7 +204,7 @@ async def test_list_models_contains_no_thinking_variants(app_with_mocks: FastAPI
     assert r.status_code == 200
     model_ids = [m["id"] for m in r.json()["data"]]
     assert "anthropic/gemini/gemini-2.5-flash" in model_ids
-    assert "claude-3-freecc-no-thinking/gemini/gemini-2.5-flash" in model_ids
+    assert "claude-3-clasp-no-thinking/gemini/gemini-2.5-flash" in model_ids
 
 
 @pytest.mark.asyncio

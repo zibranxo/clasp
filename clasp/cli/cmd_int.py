@@ -9,7 +9,7 @@ Creates ~/.clasp/config.yaml with sane defaults by asking the user:
   1. Which providers they want to enable
   2. API key(s) for each selected provider
   3. Proxy port   (default 8082)
-  4. Proxy API key (default "freecc")
+  4. Proxy API key (default "clasp")
 
 Then offers to auto-launch `clasp server`.
 
@@ -338,7 +338,7 @@ def init_cmd() -> None:
     port = typer.prompt("  Proxy port", default=8082, type=int)
     api_key = typer.prompt(
         "  Proxy API key (what Claude Code sends as Bearer token)",
-        default="freecc",
+        default="clasp",
     )
     typer.echo("")
 

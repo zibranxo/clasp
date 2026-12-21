@@ -14,7 +14,7 @@ from clasp.config.provider_catalog import PROVIDER_CATALOG
 SUPPORTED_PROVIDER_IDS = set(PROVIDER_CATALOG.keys())
 
 GATEWAY_MODEL_ID_PREFIX = "anthropic"
-NO_THINKING_GATEWAY_MODEL_ID_PREFIX = "claude-3-freecc-no-thinking"
+NO_THINKING_GATEWAY_MODEL_ID_PREFIX = "claude-3-clasp-no-thinking"
 
 SUPPORTED_REASONING_LEVELS = [
     {"effort": "low", "description": "Fast responses with lighter reasoning"},
