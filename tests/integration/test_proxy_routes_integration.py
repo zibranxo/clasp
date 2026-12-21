@@ -20,7 +20,10 @@ import clasp.api.proxy_routes as proxy_routes
 
 @pytest.fixture
 def app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
-    settings = SimpleNamespace(server=SimpleNamespace(api_key="freecc"))
+    settings = SimpleNamespace(
+        server=SimpleNamespace(api_key="freecc"),
+        shared_pool=SimpleNamespace(enabled=False, auth_tokens=[]),
+    )
     app = FastAPI()
     app.dependency_overrides[proxy_routes.get_settings] = lambda: settings
     app.include_router(proxy_routes.router)
@@ -77,7 +80,7 @@ async def test_messages_non_probe_delegates_to_service_non_stream(
 ) -> None:
     calls: list[dict] = []
 
-    async def _fake_handle_request(body, *, request_id=None, stream=None):
+    async def _fake_handle_request(body, *, request_id=None, stream=None, user_id=None):
         calls.append({"body": body, "request_id": request_id, "stream": stream})
         return {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "ok"}]}
 
@@ -115,7 +118,7 @@ async def test_messages_non_probe_delegates_to_service_stream(
         payload2 = json.dumps({"type": "message_stop"})
         yield f"event: message_stop\\ndata: {payload2}\\n\\n"
 
-    async def _fake_handle_request(_body, *, request_id=None, stream=None):
+    async def _fake_handle_request(_body, *, request_id=None, stream=None, user_id=None):
         assert stream is True
         return _fake_stream()
 

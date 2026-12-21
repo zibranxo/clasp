@@ -229,7 +229,7 @@ async def test_list_models_response_format(app_with_mocks: FastAPI) -> None:
 @pytest.mark.asyncio
 async def test_route_openai_non_stream(app_with_mocks: FastAPI, monkeypatch) -> None:
     # Target /v1/messages, mock handle_request to verify it routes correctly to OpenAI provider
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         if "messages" not in body or not isinstance(body["messages"], list) or len(body["messages"]) == 0:
             raise HTTPException(status_code=422, detail="unprocessable entity")
         return {"id": "msg_oai", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "OpenAI Response"}]}
@@ -249,7 +249,7 @@ async def test_route_openai_non_stream(app_with_mocks: FastAPI, monkeypatch) -> 
 
 @pytest.mark.asyncio
 async def test_route_openai_stream(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         async def event_gen():
             yield "event: message_start\ndata: {}\n\n"
             yield "event: content_block_start\ndata: {}\n\n"
@@ -275,7 +275,7 @@ async def test_route_openai_stream(app_with_mocks: FastAPI, monkeypatch) -> None
 
 @pytest.mark.asyncio
 async def test_route_openai_custom_headers(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {"id": "msg_oai", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Headers Verified"}]}
 
     monkeypatch.setattr(proxy_routes, "handle_request", mock_handle)
@@ -300,7 +300,7 @@ async def test_route_openai_custom_base_url(app_with_mocks: FastAPI, monkeypatch
     settings.providers["ollama"].enabled = True
     settings.providers["ollama"].base_url = "http://localhost:11434/custom/v1"
 
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {"id": "msg_ollama", "type": "message", "role": "assistant", "model": "ollama-model", "content": [{"type": "text", "text": "Custom Base URL Verified"}]}
 
     monkeypatch.setattr(proxy_routes, "handle_request", mock_handle)
@@ -335,7 +335,7 @@ async def test_route_openai_api_key_header(app_with_mocks: FastAPI) -> None:
 
 @pytest.mark.asyncio
 async def test_route_gemini_non_stream(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {"id": "msg_gemini", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Gemini Response"}]}
     
     monkeypatch.setattr(proxy_routes, "handle_request", mock_handle)
@@ -353,7 +353,7 @@ async def test_route_gemini_non_stream(app_with_mocks: FastAPI, monkeypatch) -> 
 
 @pytest.mark.asyncio
 async def test_route_gemini_stream(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         async def event_gen():
             yield "event: message_start\ndata: {}\n\n"
             yield "event: content_block_delta\ndata: {\"delta\": {\"type\": \"text_delta\", \"text\": \"Streamed Gemini\"}}\n\n"
@@ -376,7 +376,7 @@ async def test_route_gemini_stream(app_with_mocks: FastAPI, monkeypatch) -> None
 @pytest.mark.asyncio
 async def test_route_gemini_thinking_enabled(app_with_mocks: FastAPI, monkeypatch) -> None:
     routed_params = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         routed_params.append(body)
         return {"id": "msg_gemini", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Gemini Thinking response"}]}
 
@@ -396,7 +396,7 @@ async def test_route_gemini_thinking_enabled(app_with_mocks: FastAPI, monkeypatc
 @pytest.mark.asyncio
 async def test_route_gemini_thinking_disabled(app_with_mocks: FastAPI, monkeypatch) -> None:
     routed_params = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         routed_params.append(body)
         return {"id": "msg_gemini", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Gemini No Thinking response"}]}
 
@@ -415,7 +415,7 @@ async def test_route_gemini_thinking_disabled(app_with_mocks: FastAPI, monkeypat
 
 @pytest.mark.asyncio
 async def test_route_gemini_safety_block_handling(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         # Simulate safety block by throwing/returning invalid_request_error structure
         return {
             "type": "error",
@@ -462,7 +462,7 @@ async def test_cache_hit_prevents_upstream_call(app_with_mocks: FastAPI, monkeyp
     await cache.set(cache_key, canned_response)
 
     # We mock handle_request to raise an error if called. This verifies cache hit bypasses it!
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         pytest.fail("Upstream handler called on cache hit!")
 
     monkeypatch.setattr(proxy_routes, "handle_request", mock_handle)
@@ -489,7 +489,7 @@ async def test_cache_miss_calls_upstream(app_with_mocks: FastAPI, monkeypatch) -
     await cache.clear()
 
     called = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called.append(True)
         # Returns normal SSE event list
         async def event_gen():
@@ -523,7 +523,7 @@ async def test_cache_ttl_expiration(app_with_mocks: FastAPI, monkeypatch) -> Non
     monkeypatch.setattr(cache, "get", AsyncMock(return_value=None))
 
     called = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called.append(True)
         return {"id": "msg_123", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "After TTL response"}]}
 
@@ -548,7 +548,7 @@ async def test_cache_disabled_always_calls_upstream(app_with_mocks: FastAPI, mon
     response_cache._cache = None
 
     called_count = 0
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         nonlocal called_count
         called_count += 1
         return {"id": "msg_nocache", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": f"Call {called_count}"}]}
@@ -693,7 +693,7 @@ async def test_list_models_empty_keys_for_paid_provider(app_with_mocks: FastAPI)
 
 @pytest.mark.asyncio
 async def test_route_openai_missing_provider_api_key(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -717,7 +717,7 @@ async def test_route_openai_missing_provider_api_key(app_with_mocks: FastAPI, mo
 
 @pytest.mark.asyncio
 async def test_route_openai_unsupported_provider_model(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -741,7 +741,7 @@ async def test_route_openai_unsupported_provider_model(app_with_mocks: FastAPI, 
 
 @pytest.mark.asyncio
 async def test_route_openai_empty_request_messages(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         if "messages" not in body or not isinstance(body["messages"], list) or len(body["messages"]) == 0:
             raise HTTPException(status_code=422, detail="unprocessable entity")
         return {"id": "msg_oai", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Success"}]}
@@ -765,7 +765,7 @@ async def test_route_openai_extreme_system_prompt(app_with_mocks: FastAPI, monke
     extreme_prompt = "system instructions " * 10000 # 200KB prompt
     
     called_body = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called_body.append(body)
         return {"id": "msg_oai", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Success"}]}
 
@@ -784,7 +784,7 @@ async def test_route_openai_extreme_system_prompt(app_with_mocks: FastAPI, monke
 
 @pytest.mark.asyncio
 async def test_route_openai_upstream_429_handling(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -810,7 +810,7 @@ async def test_route_openai_upstream_429_handling(app_with_mocks: FastAPI, monke
 
 @pytest.mark.asyncio
 async def test_route_gemini_missing_api_key(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -835,7 +835,7 @@ async def test_route_gemini_missing_api_key(app_with_mocks: FastAPI, monkeypatch
 @pytest.mark.asyncio
 async def test_route_gemini_safety_block_empty_response(app_with_mocks: FastAPI, monkeypatch) -> None:
     # Upstream returns nothing, just a SAFETY block
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -859,7 +859,7 @@ async def test_route_gemini_safety_block_empty_response(app_with_mocks: FastAPI,
 
 @pytest.mark.asyncio
 async def test_route_gemini_invalid_model_string(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -883,7 +883,7 @@ async def test_route_gemini_invalid_model_string(app_with_mocks: FastAPI, monkey
 
 @pytest.mark.asyncio
 async def test_route_gemini_upstream_500_error(app_with_mocks: FastAPI, monkeypatch) -> None:
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         return {
             "type": "error",
             "error": {
@@ -910,7 +910,7 @@ async def test_route_gemini_special_characters_in_prompt(app_with_mocks: FastAPI
     prompt = "Emoji: 🌟🚀 Unicode: 日本語 context"
     
     called_body = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called_body.append(body)
         return {"id": "msg_gemini", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Handled characters"}]}
 
@@ -1022,7 +1022,7 @@ async def test_cache_empty_response(app_with_mocks: FastAPI, monkeypatch) -> Non
     await cache.clear()
 
     # If request fails or yields empty, it shouldn't cache
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         # Returns empty/error generator
         async def event_gen():
             yield "event: error\ndata: {\"error\": {\"type\": \"api_error\", \"message\": \"Failed\"}}\n\n"
@@ -1057,7 +1057,7 @@ async def test_cache_sqlite_path_expansion() -> None:
 @pytest.mark.asyncio
 async def test_cross_model_switching_mid_session(app_with_mocks: FastAPI, monkeypatch) -> None:
     models_called = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         models_called.append(body["model"])
         return {"id": f"msg_{body['model']}", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Success"}]}
 
@@ -1076,7 +1076,7 @@ async def test_cross_model_switching_mid_session(app_with_mocks: FastAPI, monkey
 @pytest.mark.asyncio
 async def test_concurrent_requests_different_providers(app_with_mocks: FastAPI, monkeypatch) -> None:
     # Check concurrent calls route without state bleeding
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         await asyncio.sleep(0.05) # simulate latency
         return {"id": f"msg_{body['model']}", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": body["model"]}]}
 
@@ -1116,7 +1116,7 @@ async def test_cache_hit_one_model_miss_another(app_with_mocks: FastAPI, monkeyp
     await cache.set(key_sonnet, canned_response)
 
     # We mock handle_request to return live Gemini content on miss
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         if body["model"] == "gemini-2.5-flash":
             return {"id": "msg_gemini", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "Gemini Live"}]}
         pytest.fail("Handle request called for cached Sonnet!")
@@ -1185,7 +1185,7 @@ async def test_scenario_multiturn_dev_conversation(app_with_mocks: FastAPI, monk
     ]
 
     called_bodies = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called_bodies.append(body)
         return {"id": "msg_123", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "O(N) time"}]}
 
@@ -1218,7 +1218,7 @@ async def test_scenario_tool_calling_dev_flow(app_with_mocks: FastAPI, monkeypat
         }
     ]
 
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         # Upstream returns a tool call
         return {
             "id": "msg_tool_call",
@@ -1268,7 +1268,7 @@ async def test_scenario_vision_prompt_routing(app_with_mocks: FastAPI, monkeypat
     }
 
     called_body = []
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         called_body.append(body)
         return {"id": "msg_vision", "type": "message", "role": "assistant", "model": body["model"], "content": [{"type": "text", "text": "I see a code snippet."}]}
 
@@ -1291,7 +1291,7 @@ async def test_scenario_failover_and_queueing(app_with_mocks: FastAPI, monkeypat
     # First candidate provider returns rate limit error (429), next provider returns success
     attempts = []
 
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         attempts.append(True)
         if len(attempts) == 1:
             # Simulate 429 rate limit error on first attempt
@@ -1327,7 +1327,7 @@ async def test_scenario_full_workspace_startup(app_with_mocks: FastAPI, monkeypa
     headers = {"Authorization": "Bearer test-token"}
 
     # Mock handler for step 4 stream message
-    async def mock_handle(body, request_id, stream):
+    async def mock_handle(body, request_id, stream, user_id=None):
         async def event_gen():
             yield "event: message_start\ndata: {}\n\n"
             yield "event: content_block_delta\ndata: {\"delta\": {\"type\": \"text_delta\", \"text\": \"Full Workspace Output\"}}\n\n"
