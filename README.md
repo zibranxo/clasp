@@ -46,7 +46,7 @@ CLASP routes your AI requests across **18 upstream providers**, pre-emptively tr
 | 🛡️ **Circuit Breakers** | Per-key exponential backoff, keeps the rest of the pool alive |
 | 📊 **Real-Time Dashboard** | Live TUI + Web UI showing rate limit burn, queue depth, and key health |
 | 🔄 **GitHub Actions CI/CD** | Automated AI code reviews powered by free-tier providers |
-| 🔐 **Vault Encryption** | AES-256-GCM end-to-end encryption for all API keys and configuration |
+| 🔐 **Browser Vault Encryption** | Client-side Web Crypto (`PBKDF2` + `AES-256-GCM`) for browser `localStorage` |
 | ⌨️ **Command Palette** | Keyboard-driven interface for power users (Ctrl+K / Cmd+K) |
 | 🔑 **Secure Key Management** | Passphrase-protected vault with backup/import functionality |
 | 📋 **Command History** | Track frequently used actions and favorites |
@@ -196,7 +196,7 @@ enable_codex_support: true        # POST /v1/responses for Codex
 
 | Provider | Key | Transport | Notes |
 |---|---|---|---|
-| **Ollama** | `ollama` | Anthropic Messages | Any local model |
+| **Ollama** | `ollama` | OpenAI Chat | Any local model (`localhost:11434/v1`) |
 | **LM Studio** | `lm_studio` | Anthropic Messages | Any local model |
 | **llama.cpp** | `llamacpp` | Anthropic Messages | Direct llama.cpp server |
 
@@ -386,7 +386,7 @@ Client-side encryption for API keys stored in browser `localStorage`, built on t
 | **Salt Generation** | Unique 128-bit salt per vault |
 | **Memory Protection** | Secure wiping of sensitive data |
 | **Backup Format** | Encrypted JSON with integrity protection |
-| **Zero Knowledge** | Passphrase never leaves your device |
+| **Local Passphrase** | Passphrase is used only in-browser via Web Crypto API |
 
 ### How It Works
 
@@ -565,7 +565,7 @@ flowchart TB
             WebTools["Local Web Tools\n(DuckDuckGo · SSRF-safe fetch)"]
         end
 
-        Decoder["🧩 Model ID Decoder\nanthopic/{provider}/{model}"]
+        Decoder["🧩 Model ID Decoder\nanthropic/{p}/{m}\nclaude-3-clasp-no-thinking/{p}/{m}"]
         Router["🔀 Provider Router + Failover Chain"]
 
         subgraph RateLimitEngine ["🪣 Rate Limit Engine"]
@@ -576,7 +576,7 @@ flowchart TB
             SSEHold["SSE-Hold (keep-alive comments)"]
         end
 
-        Cache["💾 Two-Tier Cache\n(LRU + SQLite)"]
+        Cache["💾 Cache\n(LRU + SQLite, opt-in Semantic)"]
         Translator["🔄 Protocol Translator\nAnthropic ↔ OpenAI ↔ Native"]
     end
 
@@ -633,7 +633,7 @@ Rate limit state, circuit breaker cooldowns, and bucket counters can be persiste
 ## 🛡️ Security
 
 - **SSRF Prevention**: The `WebFetchEgressPolicy` uses a static DNS resolver that validates all resolved IPs against RFC1918, loopback, and link-local ranges before any HTTP request is made.
-- **Bearer Auth**: All CLASP API endpoints require a Bearer token (auto-generated on init, stored in config).
+- **Bearer Auth**: Proxy API endpoints require a Bearer token configured via `clasp init` or `~/.clasp/config.yaml` (`ServerConfig.api_key` defaults to `""` to fail closed).
 - **Local-only by default**: CLASP binds to `127.0.0.1` by default and never exposes keys to external networks.
 - **No telemetry**: CLASP never phones home. All data stays on your machine.
 
@@ -657,15 +657,15 @@ uv run clasp init
 
 | Feature | Install Command |
 |---|---|
-| Telegram bot | `uv sync --extra telegram` |
-| Discord bot | `uv sync --extra discord` |
-| Whisper transcription | `uv sync --extra whisper` |
-| Semantic Cache | `uv sync --extra semantic` |
-| All optional features | `uv sync --all-extras` |
+| Dev / tests (`pytest`, `ruff`, `ty`) | `uv sync --extra dev` |
+| Semantic Cache (`sentence-transformers`, `faiss-cpu`) | `uv sync --extra semantic` |
+| All optional extras | `uv sync --all-extras` |
 
 ---
 
 ## 🧪 Running Tests
+
+Install dev dependencies first (`uv sync --extra dev`), then run:
 
 ```bash
 # Unit tests
@@ -675,12 +675,6 @@ uv run pytest tests/unit -v
 uv run pytest tests/integration -v
 
 # All tests
-uv run pytest -v
-```
-
-Run the full suite after syncing dev dependencies (`uv sync --extra dev`):
-
-```bash
 uv run pytest -v
 ```
 
@@ -710,9 +704,12 @@ clasp/
 ├── providers/
 │   ├── deepseek.py                # DeepSeek adapter (strips unsupported blocks)
 │   └── registry.py                # Dynamic provider + model registry
-├── ratelimit/                     # Token bucket + key pool + circuit breaker
+├── ratelimit/                     # Token bucket + key pool + circuit breaker + per-user bucket
 ├── queue/                         # Priority queue + SSE-hold absorber
-├── cache/                         # Two-tier LRU + SQLite cache
+├── cache/                         # Two-tier LRU + SQLite cache + opt-in context-scoped semantic cache
+├── optimizer/                     # Payload pruning, dedup, and probe shortcuts
+├── internal/                      # Loopback-only management API + cache clear + sessions
+├── ui/                            # Web UI static assets and routes
 └── router/                        # Model ID decoder + failover selector
 ```
 
