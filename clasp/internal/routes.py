@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -55,6 +56,46 @@ from clasp.config.provider_catalog import PROVIDER_CATALOG
 from clasp.config.settings import Settings, get_settings
 from clasp.config.writer import write_config
 from clasp.utils.logger import get_log_file
+
+# ---------------------------------------------------------------------------
+# Session Store
+# ---------------------------------------------------------------------------
+
+# Simple in-memory session store (for single-process use)
+_session_store: dict[str, dict[str, Any]] = {}
+_SESSION_EXPIRY_SECONDS = 3600  # 1 hour
+
+
+def _generate_session_id() -> str:
+    """Generate a secure random session ID."""
+    return secrets.token_hex(32)
+
+
+def _cleanup_expired_sessions():
+    """Remove expired sessions."""
+    now = time.monotonic()
+    expired = [sid for sid, session in _session_store.items() if session.get("expires_at", 0) < now]
+    for sid in expired:
+        _session_store.pop(sid, None)
+
+
+def _create_session(user_id: str = "web-user", email: str = "") -> dict[str, Any]:
+    """Create a new session with secure token."""
+    session_id = _generate_session_id()
+    expires_at = time.monotonic() + _SESSION_EXPIRY_SECONDS
+
+    session = {
+        "session_id": session_id,
+        "user_id": user_id,
+        "email": email,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "expires_at": expires_at,
+        "last_access": time.monotonic(),
+    }
+
+    _session_store[session_id] = session
+    return session
+
 
 # ---------------------------------------------------------------------------
 # Router
@@ -674,35 +715,102 @@ async def download_logs() -> PlainTextResponse:
 # ---------------------------------------------------------------------------
 
 
+@router.post("/cache/clear", summary="Evict all cached responses")
+async def clear_cache() -> dict[str, Any]:
+    """Evict all entries from the response cache and (if active) semantic cache."""
+    total_removed = 0
+
+    try:
+        from clasp.cache.response_cache import get_cache
+
+        cache = get_cache()
+        if cache is not None:
+            total_removed += await cache.clear()
+    except ImportError:
+        pass
+
+    try:
+        from clasp.cache.semantic_cache import peek_semantic_cache
+
+        semantic_cache = peek_semantic_cache()
+        if semantic_cache is not None:
+            total_removed += await semantic_cache.clear()
+    except ImportError:
+        pass
+
+    logger.info("Cache cleared via internal API", entries_removed=total_removed)
+    return {"cleared": True, "entries_removed": total_removed}
+
+
 @router.get("/session", summary="Get current session")
-async def get_session() -> dict[str, Any]:
+async def get_session(request: Request) -> dict[str, Any]:
     """
     Return the current session information.
-    For the web UI, this provides basic session management.
+    Creates a new session if none exists.
     """
-    # Simple session management for web UI
-    # In a production app, you'd use proper session management with cookies
+    # Check for session cookie
+    session_id = request.cookies.get("clasp_session_id")
+
+    # Cleanup expired sessions
+    _cleanup_expired_sessions()
+
+    # Find or create session
+    if session_id and session_id in _session_store:
+        session = _session_store[session_id]
+        session["last_access"] = time.monotonic()
+        return {
+            "session_id": session["session_id"],
+            "user_id": session["user_id"],
+            "email": session.get("email", ""),
+            "created_at": session["created_at"],
+            "expires_in": max(0, int(session["expires_at"] - time.monotonic()))
+        }
+
+    # Create new session
+    new_session = _create_session()
     return {
-        "session_id": "web-session-" + str(hash("web-user")),
-        "user_id": "web-user",
-        "email": "web@example.com"
+        "session_id": new_session["session_id"],
+        "user_id": new_session["user_id"],
+        "email": new_session.get("email", ""),
+        "created_at": new_session["created_at"],
+        "expires_in": _SESSION_EXPIRY_SECONDS
     }
 
 
 @router.post("/session", summary="Create/update session")
-async def save_session(session: dict[str, Any]) -> dict[str, Any]:
+async def save_session(session_data: dict[str, Any]) -> dict[str, Any]:
     """
-    Save session information.
+    Create or update a session.
+    Body: {"user_id": "...", "email": "..."}
     """
-    # For web UI, we just return success
-    return {"status": "ok", "session": session}
+    user_id = session_data.get("user_id", "web-user")
+    email = session_data.get("email", "")
+
+    # Create new session
+    new_session = _create_session(user_id=user_id, email=email)
+
+    return {
+        "status": "ok",
+        "session": {
+            "session_id": new_session["session_id"],
+            "user_id": new_session["user_id"],
+            "email": new_session.get("email", ""),
+            "created_at": new_session["created_at"],
+            "expires_in": _SESSION_EXPIRY_SECONDS
+        }
+    }
 
 
 @router.delete("/session", summary="Clear session")
-async def clear_session() -> dict[str, Any]:
+async def clear_session(request: Request) -> dict[str, Any]:
     """
     Clear the current session.
     """
+    session_id = request.cookies.get("clasp_session_id")
+    if session_id and session_id in _session_store:
+        _session_store.pop(session_id)
+
+    return {"status": "ok", "message": "Session cleared"}
 
 
 # ---------------------------------------------------------------------------
