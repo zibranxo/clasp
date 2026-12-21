@@ -52,6 +52,7 @@ class GeminiProvider(OpenAIChatTransport):
     def __init__(
         self,
         *,
+        name: str = "gemini",
         base_url: str = GEMINI_BASE_URL,
         timeout_seconds: float = 60.0,
         send_stream_options: bool = True,
@@ -60,7 +61,7 @@ class GeminiProvider(OpenAIChatTransport):
         models_cache_ttl_seconds: float = 300.0,
     ) -> None:
         super().__init__(
-            "gemini",
+            name,
             base_url,
             timeout_seconds=timeout_seconds,
             send_stream_options=send_stream_options,
