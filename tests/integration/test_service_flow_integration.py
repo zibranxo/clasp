@@ -160,7 +160,7 @@ async def test_handle_request_with_prefixed_no_thinking_model(monkeypatch: pytes
         return await _real_select(r, registry=registry, config=config, settings=_FakeSettings(), **k)
 
     body = {
-        "model": "claude-3-freecc-no-thinking/fake_provider/some-model",
+        "model": "claude-3-clasp-no-thinking/fake_provider/some-model",
         "messages": [{"role": "user", "content": "hi"}],
         "thinking": {"type": "enabled", "budget_tokens": 1024}
     }

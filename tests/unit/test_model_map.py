@@ -228,14 +228,14 @@ class TestPrefixModelDecoder(unittest.TestCase):
 
     def test_decode_gateway_model_id_no_thinking(self):
         from clasp.router.model_map import decode_gateway_model_id
-        decoded = decode_gateway_model_id("claude-3-freecc-no-thinking/nvidia_nim/meta/llama-3.1-70b-instruct")
+        decoded = decode_gateway_model_id("claude-3-clasp-no-thinking/nvidia_nim/meta/llama-3.1-70b-instruct")
         self.assertEqual(decoded, ("nvidia_nim", "meta/llama-3.1-70b-instruct", False))
 
     def test_decode_gateway_model_id_case_insensitivity(self):
         from clasp.router.model_map import decode_gateway_model_id
         decoded1 = decode_gateway_model_id("Anthropic/nvidia_nim/meta/llama-3.1-70b-instruct")
         self.assertEqual(decoded1, ("nvidia_nim", "meta/llama-3.1-70b-instruct", True))
-        decoded2 = decode_gateway_model_id("CLAUDE-3-FREECC-NO-THINKING/nvidia_nim/meta/llama-3.1-70b-instruct")
+        decoded2 = decode_gateway_model_id("CLAUDE-3-CLASP-NO-THINKING/nvidia_nim/meta/llama-3.1-70b-instruct")
         self.assertEqual(decoded2, ("nvidia_nim", "meta/llama-3.1-70b-instruct", False))
         decoded3 = decode_gateway_model_id("aNtHrOpIc/nvidia_nim/meta/llama-3.1-70b-instruct")
         self.assertEqual(decoded3, ("nvidia_nim", "meta/llama-3.1-70b-instruct", True))

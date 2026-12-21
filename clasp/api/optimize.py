@@ -380,7 +380,7 @@ def answer_models() -> dict:
                     "owned_by": "clasp"
                 })
                 data.append({
-                    "id": f"claude-3-freecc-no-thinking/{provider_name}/{model_id}",
+                    "id": f"claude-3-clasp-no-thinking/{provider_name}/{model_id}",
                     "object": "model",
                     "owned_by": "clasp"
                 })

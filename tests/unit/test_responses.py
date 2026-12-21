@@ -142,7 +142,7 @@ def test_build_codex_model_catalog():
         "data": [
             {"id": "claude-sonnet-4-5", "display_name": "Claude Sonnet 4.5"},
             {"id": "anthropic/nvidia_nim/meta/llama-3", "display_name": "Llama 3"},
-            {"id": "claude-3-freecc-no-thinking/nvidia_nim/meta/llama-3", "display_name": "Llama 3 (No Thinking)"}
+            {"id": "claude-3-clasp-no-thinking/nvidia_nim/meta/llama-3", "display_name": "Llama 3 (No Thinking)"}
         ]
     }
     
@@ -151,7 +151,7 @@ def test_build_codex_model_catalog():
     model_slugs = [m["slug"] for m in catalog["models"]]
     
     assert "nvidia_nim/meta/llama-3" in model_slugs
-    assert "claude-3-freecc-no-thinking/nvidia_nim/meta/llama-3" not in model_slugs
+    assert "claude-3-clasp-no-thinking/nvidia_nim/meta/llama-3" not in model_slugs
 
 
 def test_update_codex_model_catalog(tmp_path):

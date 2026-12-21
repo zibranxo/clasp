@@ -96,7 +96,7 @@ Claude Code requests now pass through the local proxy. Upstream 429 responses ma
 │     locally via DuckDuckGo scrape + SSRF-safe fetch      │
 │                                                          │
 │  3. Model ID Decode → parse anthropic/{provider}/{model} │
-│     or claude-3-freecc-no-thinking/{provider}/{model}    │
+│     or claude-3-clasp-no-thinking/{provider}/{model}    │
 │                                                          │
 │  4. Token Bucket Check (RPM + TPM) → route or queue      │
 │                                                          │
@@ -212,13 +212,13 @@ Models are exposed in two formats:
 anthropic/{provider}/{model_id}
 # → Routes normally, thinking blocks enabled
 
-claude-3-freecc-no-thinking/{provider}/{model_id}
+claude-3-clasp-no-thinking/{provider}/{model_id}
 # → Identical routing but skips extended thinking (~50% faster)
 ```
 
 **Example**: To use DeepSeek R1 without extended thinking:
 ```
-/model claude-3-freecc-no-thinking/deepseek/deepseek-reasoner
+/model claude-3-clasp-no-thinking/deepseek/deepseek-reasoner
 ```
 
 ---
