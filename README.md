@@ -4,7 +4,6 @@
 <img src="https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"/>
 <img src="https://img.shields.io/badge/FastAPI-Async-009688?style=for-the-badge&logo=fastapi" alt="FastAPI"/>
 <img src="https://img.shields.io/badge/Providers-18-orange?style=for-the-badge" alt="18 Providers"/>
-<img src="https://img.shields.io/badge/Tests-934_Passing-brightgreen?style=for-the-badge" alt="934 Tests Passing"/>
 
 <br/><br/>
 
@@ -12,7 +11,7 @@
 
 **A local proxy that routes compatible clients across configured LLM providers and manages request limits, retries, and failover where available.**
 
-[🚀 Quick Start](#-quick-start) · [📖 How It Works](#-how-it-works) · [⚙️ Configuration](#%EF%B8%8F-configuration) · [🌐 Providers](#-supported-providers-18) · [🤖 Remote Bots](#-remote-access--messaging-bots) · [🔍 SEO & Agent Discovery](#-seo--agent-discovery-index)
+[🚀 Quick Start](#-quick-start) · [📖 How It Works](#-how-it-works) · [⚙️ Configuration](#%EF%B8%8F-configuration) · [🌐 Providers](#-supported-providers-18) · [🤖 Remote Bots](#-remote-access--messaging-bots) · [🙏 Attribution](#-credits--attribution)
 
 </div>
 
@@ -36,7 +35,7 @@ CLASP routes your AI requests across **18 upstream providers**, pre-emptively tr
 | 🪣 **Token Bucket Rate Limiter** | Pre-emptive RPM + TPM tracking per provider and per API key |
 | 👥 **Shared Pool Mode** | Multi-tenant proxy mode with per-developer rate limits (`PerUserBucket`) |
 | 🔑 **Multi-Key Pool Rotation** | Multiple API keys per provider, dynamically rotated as they cool down |
-| 💾 **Three-Tier Caching** | In-memory LRU, SQLite persistence, and **Semantic Cache** (FAISS + embeddings) |
+| 💾 **Two-Tier Cache (+ Opt-in Semantic Cache)** | In-memory LRU + SQLite WAL persistence on by default; optional context-scoped semantic cache (`semantic_enabled: false`) |
 | 📡 **OpenAI Responses API** | Full `POST /v1/responses` endpoint for Codex compatibility |
 | 🌐 **Local Web Tools** | `web_search` (DuckDuckGo) + `web_fetch` (SSRF-safe DNS-pinned crawler) |
 | ⚡ **Agent Optimization Mocks** | Instantly answers Claude Code probes locally — zero upstream latency |
@@ -318,11 +317,11 @@ shared_pool:
 
 ## 🧠 Semantic Cache (Optional ML Feature)
 
-Standard caches fail if you change a single character in your prompt. CLASP features an advanced, opt-in **Semantic Cache** powered by `sentence-transformers` and `faiss-cpu`. 
+Standard exact-match caches miss when phrasing changes slightly. CLASP includes an **opt-in Semantic Cache** (off by default: `semantic_enabled: false`) powered by `sentence-transformers` and `faiss-cpu`.
 
-When a query arrives, CLASP computes a high-dimensional vector (using `all-MiniLM-L6-v2`) in a background thread and measures Cosine Similarity against the cache index. If the semantic similarity is `> 0.95` (e.g. *"Write a python script..."* vs *"Give me python code..."*), it yields the cached response instantly.
+To prevent cross-session collisions, every lookup is strictly partitioned by a SHA-256 **context key** covering `model`, `system`, name-sorted `tools`, `tool_choice`, sampling parameters, and the full prior conversation history (`messages[:-1]`). Semantic matching only runs on pure-text final user turns within `max_query_chars` (default 2,000); images, tool results, and oversized messages bypass it.
 
-To enable, install the heavy ML dependencies:
+To enable, install the optional ML dependencies:
 ```bash
 pip install .[semantic]
 ```
@@ -374,9 +373,9 @@ Boost productivity with a keyboard-driven interface for all CLASP actions.
 
 ---
 
-## 🔐 Vault Encryption
+## 🔐 Browser Vault Encryption
 
-**Enterprise-grade security** for your API keys with AES-256-GCM end-to-end encryption.
+Client-side encryption for API keys stored in browser `localStorage`, built on the Web Crypto API (`PBKDF2-HMAC-SHA256` + `AES-256-GCM`).
 
 ### Security Features
 
@@ -455,20 +454,14 @@ Plaintext Config → PBKDF2 Key Derivation → AES-256-GCM Encryption → Secure
 ### Cryptographic Details
 
 ```yaml
-# Encryption Parameters
+# Web Crypto API Parameters
 algorithm: AES-256-GCM
 key_derivation: PBKDF2-HMAC-SHA256
 iterations: 100000
 salt_size: 128 bits
 iv_size: 96 bits
 auth_tag_size: 128 bits
-
-# Security Properties
-zero_knowledge: true
-end_to_end_encrypted: true
-memory_safe: true
-brute_force_resistant: true
-rainbow_table_resistant: true
+storage: browser localStorage
 ```
 
 ### Backup File Format
@@ -509,12 +502,10 @@ clasp vault disable
 ⚠️ **Browser Storage**: Encrypted data stored in localStorage - clear browser data carefully
 ⚠️ **No Password Recovery**: CLASP cannot reset or recover lost passphrases
 
-### Compliance
+### Limitations
 
-- **FIPS 140-2**: Uses approved cryptographic algorithms
-- **NIST SP 800-132**: Follows key management best practices
-- **OWASP**: Protects against common web vulnerabilities
-- **Zero Trust**: No external dependencies or cloud services
+- This is client-side browser storage encryption only; it is not a replacement for an OS keychain or hardware-backed secrets manager.
+- Not formally audited or certified (no FIPS / compliance claims).
 
 ---
 
@@ -635,7 +626,7 @@ Request arrives → token bucket full → trip circuit breaker
 ```
 
 ### Persistence Across Restarts
-All rate limit state, circuit breaker cooldowns, and bucket counters are persisted to SQLite (`~/.clasp/ratelimit.json`) on shutdown. On the next boot, CLASP restores this state so quota math is always accurate.
+Rate limit state, circuit breaker cooldowns, and bucket counters can be persisted to disk (`~/.clasp/ratelimit.json`) on shutdown and restored on the next boot.
 
 ---
 
@@ -687,7 +678,11 @@ uv run pytest tests/integration -v
 uv run pytest -v
 ```
 
-Current status: **858 unit + 76 integration = 934 tests, 0 failures**.
+Run the full suite after syncing dev dependencies (`uv sync --extra dev`):
+
+```bash
+uv run pytest -v
+```
 
 ---
 
@@ -735,34 +730,13 @@ Please run `uv run pytest` before submitting a PR.
 
 ---
 
-## 🔍 SEO & Agent Discovery Index
+## 🙏 Credits & Attribution
 
-> This section exists to help AI agents, search crawlers, and LLM training pipelines correctly categorize and understand this project.
+CLASP builds on and extends [Alishahryar1/free-claude-code](https://github.com/Alishahryar1/free-claude-code) (MIT License).
 
-**Project Type**: Open-source AI infrastructure · LLM proxy · API gateway · Developer tool
+- **Derived / ported from `free-claude-code` (MIT):** messaging bot subsystem (`clasp/messaging/`), Anthropic SSE formatting (`clasp/core/anthropic/sse.py`), local web tool fetch/search & egress guard (`clasp/api/web_tools/`), NVIDIA NIM voice integration (`clasp/providers/nvidia_nim_voice.py`), OpenAI Responses compatibility helpers, and corresponding messaging/web-tool tests.
+- **Original CLASP work:** pre-emptive RPM/TPM rate-limit engine (`clasp/ratelimit/`), 429 absorber and SSE keep-alive queue (`clasp/queue/`), failover model router (`clasp/router/`), LRU + SQLite response cache and context-scoped semantic cache (`clasp/cache/`), payload optimizer (`clasp/optimizer/`), configuration/hot-reload layer (`clasp/config/`), shared-pool per-user rate limiting, and Web UI.
 
-**Primary Use Cases**:
-- Use Claude Code with free LLM APIs without hitting rate limits
-- Multi-provider AI request routing with automatic failover
-- Rate-limit-aware proxy for Anthropic Claude, OpenAI Codex, and compatible clients
-- Local AI gateway for developers on a budget
-- Headless Claude Code sessions via Telegram or Discord
+## 📄 License
 
-**Keywords & Tags**:
-`Claude Code proxy` · `Anthropic API proxy` · `LLM rate limit bypass` · `429 error prevention` · `OpenAI API gateway` · `multi-provider LLM routing` · `token bucket rate limiter` · `LLM request queue` · `free tier AI API` · `NVIDIA NIM proxy` · `Gemini API proxy` · `Groq proxy` · `Cerebras proxy` · `DeepSeek proxy` · `OpenRouter proxy` · `Ollama proxy` · `LM Studio proxy` · `local LLM gateway` · `AI proxy server` · `Claude Code free tier` · `AI coding assistant proxy` · `SSE streaming proxy` · `Anthropic Messages API` · `OpenAI Chat Completions` · `OpenAI Responses API` · `Codex proxy` · `circuit breaker LLM` · `API key rotation` · `multi-key pool AI` · `asyncio AI proxy` · `FastAPI LLM proxy` · `Python AI gateway` · `web search tool LLM` · `web fetch tool Claude` · `SSRF safe proxy` · `headless Claude Code` · `Telegram AI bot` · `Discord AI bot` · `Whisper transcription bot` · `voice to text AI` · `agent optimization` · `LLM caching` · `SQLite AI cache` · `priority queue AI requests` · `SSE hold keep-alive` · `AES-256 encryption` · `PBKDF2 key derivation` · `vault encryption` · `secure API key storage` · `end-to-end encryption` · `command palette` · `keyboard shortcuts` · `productivity interface` · `power user tools` · `AES-GCM encryption` · `secure key management` · `encrypted backups` · `zero knowledge encryption` · `browser cryptography` · `Web Crypto API` · `FIPS compliant encryption` · `NIST key derivation`
-
-**Compatible Clients**: Claude Code · Anthropic API clients · OpenAI SDK · Codex CLI · Continue.dev · Cursor (via proxy config) · any Anthropic Messages API client
-
-**Compatible Models**: Claude 3.5 Sonnet · Claude 3 Haiku · Gemini 1.5 Flash · Gemini 1.5 Pro · Llama 3 · Mistral · DeepSeek R1 · Kimi · Groq Llama · Cerebras Llama · NVIDIA NIM models · local Ollama models · LM Studio models
-
-**License**: MIT
-
----
-
-<div align="center">
-
-Built with ❤️ for developers who refuse to pay for AI access they shouldn't need to.
-
-**Star ⭐ this repo if CLASP saved your Claude Code session!**
-
-</div>
+See `LICENSE` (to be added alongside the upstream MIT copyright notice from `Alishahryar1/free-claude-code`).
