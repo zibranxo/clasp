@@ -26,7 +26,7 @@ from contextlib import asynccontextmanager
 
 __version__ = "0.1.0"
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
@@ -128,12 +128,23 @@ def create_app(debug: bool = False) -> FastAPI:
     # ── ADOPTED FROM V2: CORS verification for local loopback tools ───────
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://127.0.0.1:8082", "http://localhost:8082"],
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=["http://localhost:8082"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
     )
 
     app.include_router(proxy_router)
+
+    # Add security headers middleware
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["X-XSS-Protection"] = "0"
+        return response
 
     try:
         from clasp.utils.ip_guard import IPGuard
@@ -148,10 +159,14 @@ def create_app(debug: bool = False) -> FastAPI:
         pass
 
     try:
-        from clasp.ui.routes import router as ui_router
+        from clasp.ui.routes import router as ui_router, mount_static
         app.include_router(ui_router)
-    except ImportError:
-        pass
+        mount_static(app)
+        logger.info("UI routes mounted successfully")
+    except ImportError as e:
+        logger.error(f"Failed to import UI routes: {e}")
+    except Exception as e:
+        logger.error(f"Failed to mount UI routes: {e}")
 
     return app
 
