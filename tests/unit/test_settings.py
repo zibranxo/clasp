@@ -66,7 +66,7 @@ def test_settings_defaults():
     # Server defaults
     assert settings.server.host == "127.0.0.1"
     assert settings.server.port == 8082
-    assert settings.server.api_key == "freecc"
+    assert settings.server.api_key == ""
     assert settings.server.request_timeout_seconds == 300
     assert settings.server.max_queue_depth == 50
     assert settings.server.max_queue_wait_seconds == 180
@@ -361,7 +361,7 @@ def test_settings_invalid_yaml_handled_gracefully():
 
         # Should have default values since YAML parsing failed
         assert settings.server.port == 8082  # Default
-        assert settings.server.api_key == "freecc"  # Default
+        assert settings.server.api_key == ""  # Default
 
     finally:
         if old_env is not None:

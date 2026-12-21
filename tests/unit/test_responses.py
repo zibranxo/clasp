@@ -25,6 +25,7 @@ def test_app():
     
     mock_settings = MagicMock()
     mock_settings.server.api_key = "test-key"
+    mock_settings.shared_pool.enabled = False
     
     app.dependency_overrides[get_settings] = lambda: mock_settings
     return app
