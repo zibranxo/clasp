@@ -115,6 +115,7 @@ def test_verify_bearer_valid():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "valid-token"
+    mock_settings.shared_pool.enabled = False
 
     # Should not raise
     _verify_bearer(mock_request, settings=mock_settings)
@@ -127,6 +128,7 @@ def test_verify_bearer_missing_header():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "any-token"
+    mock_settings.shared_pool.enabled = False
 
     try:
         _verify_bearer(mock_request, settings=mock_settings)
@@ -143,6 +145,7 @@ def test_verify_bearer_wrong_prefix():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "any-token"
+    mock_settings.shared_pool.enabled = False
 
     try:
         _verify_bearer(mock_request, settings=mock_settings)
@@ -159,6 +162,7 @@ def test_verify_bearer_wrong_token():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "correct-token"
+    mock_settings.shared_pool.enabled = False
 
     try:
         _verify_bearer(mock_request, settings=mock_settings)
@@ -175,6 +179,7 @@ def test_verify_bearer_case_insensitive_prefix():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "correct-token"
+    mock_settings.shared_pool.enabled = False
 
     # Should not raise (case insensitive)
     _verify_bearer(mock_request, settings=mock_settings)
@@ -191,6 +196,7 @@ def test_verify_bearer_extra_spaces():
 
     mock_settings = MagicMock()
     mock_settings.server.api_key = "correct-token"
+    mock_settings.shared_pool.enabled = False
 
     # Should not raise
     _verify_bearer(mock_request, settings=mock_settings)

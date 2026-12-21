@@ -33,7 +33,7 @@ def test_smoke():
     try:
         settings = Settings()
         assert settings.server.port == 8082
-        assert settings.server.api_key == "freecc"
+        assert settings.server.api_key == ""
         print("✓ Settings creation working")
     except Exception as e:
         print(f"✗ Settings creation failed: {e}")
