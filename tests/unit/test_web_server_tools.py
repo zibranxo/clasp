@@ -239,6 +239,7 @@ async def test_service_rejects_forced_server_tool_on_openai_when_disabled(provid
     mock_settings = Settings(enable_web_server_tools=False)
 
     mock_provider = MagicMock()
+    mock_provider.name = provider_id
     mock_provider.provider_name = provider_id
     async def mock_select(*args, **kwargs):
         return mock_provider, "fake_key", 0
@@ -717,6 +718,7 @@ async def test_service_rejects_listed_server_tools_on_openai_chat(provider_id: s
     mock_settings = Settings(enable_web_server_tools=True)
 
     mock_provider = MagicMock()
+    mock_provider.name = provider_id
     mock_provider.provider_name = provider_id
     async def mock_select(*args, **kwargs):
         return mock_provider, "fake_key", 0
