@@ -244,7 +244,7 @@ class TestCooldownSkipped:
 class TestHealthSummary:
     async def test_all_healthy_summary(self):
         pool = _make_pool(3)
-        summary = pool.health_summary()
+        summary = await pool.health_summary()
         assert summary["total"] == 3
         assert summary["healthy"] == 3
         assert all(k["status"] == "healthy" for k in summary["keys"])
@@ -252,7 +252,7 @@ class TestHealthSummary:
     async def test_cooling_key_shows_cooling_status(self):
         pool = _make_pool(3)
         pool._cooldown.on_429("test_provider", 1, retry_after_header="90")
-        summary = pool.health_summary()
+        summary = await pool.health_summary()
         assert summary["healthy"] == 2
         assert summary["keys"][1]["status"] == "cooling"
         assert summary["keys"][1]["recovery_in"] > 0
@@ -261,14 +261,14 @@ class TestHealthSummary:
         profile = _make_profile()
         tracker = CooldownManager()
         pool = KeyPool("p", ["sk-abcdefghijklmnop"], profile, cooldown_tracker=tracker)
-        summary = pool.health_summary()
+        summary = await pool.health_summary()
         assert summary["keys"][0]["redacted"] == "sk-abc***mnop"
 
     async def test_short_key_fully_redacted(self):
         profile = _make_profile()
         tracker = CooldownManager()
         pool = KeyPool("p", ["short"], profile, cooldown_tracker=tracker)
-        summary = pool.health_summary()
+        summary = await pool.health_summary()
         assert summary["keys"][0]["redacted"] == "***"
 
 
@@ -281,25 +281,20 @@ class TestHealthSummary:
 class TestCircuitBreakerIntegration:
     async def test_three_consecutive_429s_trips_breaker_and_blocks_key(self):
         pool = _make_pool(3)
-        # Three 429s on key 0, but WITHOUT going through cooldown.on_429
-        # (e.g. imagine the breaker's own independent trip — here we
-        # isolate it by resetting cooldown after each call so only the
-        # breaker's state determines availability).
         for _ in range(3):
-            pool.record_429(0, retry_after_header=None)
+            await pool.record_429(0, retry_after_header=None)
             pool._cooldown.reset("test_provider", 0)
 
-        assert pool.circuit_breakers[0].state == "open"
+        assert await pool.circuit_breakers[0].get_state() == "open"
         result = await pool.pick_key()
-        # key 0's cooldown was reset, but its breaker is open -> skipped.
         assert result == ("key-1", 1)
 
     async def test_record_success_resets_breaker_counters(self):
         pool = _make_pool(3)
-        pool.record_429(0, retry_after_header=None)
-        pool.record_429(0, retry_after_header=None)
-        pool.record_success(0)
-        assert pool.circuit_breakers[0].state == "closed"
+        await pool.record_429(0, retry_after_header=None)
+        await pool.record_429(0, retry_after_header=None)
+        await pool.record_success(0)
+        assert await pool.circuit_breakers[0].get_state() == "closed"
         pool._cooldown.reset("test_provider", 0)
         result = await pool.pick_key()
         assert result == ("key-0", 0)
