@@ -20,6 +20,64 @@ function claspApp() {
     importBackupFile: null,
     importBackupPassphrase: '',
 
+    // Tour System State
+    tour: {
+      isActive: false,
+      currentStep: 0,
+      completed: false,
+      steps: [
+        {
+          id: 'welcome',
+          title: 'Welcome to CLASP',
+          description: 'The rate-limit-aware proxy that keeps your Claude Code sessions running smoothly.',
+          element: null,
+          position: 'center'
+        },
+        {
+          id: 'providers',
+          title: 'API Providers',
+          description: 'Add your API keys here. CLASP will automatically route requests across providers to avoid rate limits.',
+          element: '[x-show="panel === \'providers\'"]',
+          position: 'right'
+        },
+        {
+          id: 'test-key',
+          title: 'Test Your Keys',
+          description: 'Click the Test button to verify your API keys work correctly before saving.',
+          element: '.neo-button-info:contains("Test")',
+          position: 'top'
+        },
+        {
+          id: 'dashboard',
+          title: 'Dashboard',
+          description: 'Monitor your usage, rate limits, and queue status in real-time.',
+          element: '[x-show="panel === \'dashboard\'"]',
+          position: 'right'
+        },
+        {
+          id: 'vault',
+          title: 'Vault Encryption',
+          description: 'Secure your API keys with end-to-end encryption. Enable this for maximum security.',
+          element: '[x-show="panel === \'vault\'"]',
+          position: 'right'
+        },
+        {
+          id: 'command-palette',
+          title: 'Command Palette',
+          description: 'Press Ctrl+K or Cmd+K to quickly access any action without navigation.',
+          element: null,
+          position: 'center'
+        },
+        {
+          id: 'complete',
+          title: 'You\'re All Set!',
+          description: 'CLASP is now configured. Start coding without worrying about rate limits!',
+          element: null,
+          position: 'center'
+        }
+      ]
+    },
+
     // Navigation structure matching KeyKing
     nav: [
       { id: 'providers', label: 'Provider Keys', icon: '🔑' },
@@ -41,6 +99,7 @@ function claspApp() {
       await this.loadCatalog();
       this.startLiveStream();
       await this.initVault();
+      this.initTour();
     },
 
     // Load config
@@ -386,6 +445,113 @@ function claspApp() {
       this.showToast('Encrypted backup exported', 'success');
     },
 
+    // Tour System Functions
+
+    // Initialize tour system
+    initTour() {
+      // Check if tour was completed
+      const tourCompleted = localStorage.getItem('clasp_tour_completed') === 'true';
+      this.tour.completed = tourCompleted;
+
+      // Check if this is first visit
+      const firstVisit = localStorage.getItem('clasp_first_visit') !== 'false';
+
+      // Auto-start tour on first visit
+      if (firstVisit && !tourCompleted) {
+        setTimeout(() => {
+          this.startTour();
+        }, 2000); // Start after 2 seconds
+      }
+
+      // Mark first visit as handled
+      if (firstVisit) {
+        localStorage.setItem('clasp_first_visit', 'false');
+      }
+    },
+
+    // Start the tour
+    startTour() {
+      this.tour.isActive = true;
+      this.tour.currentStep = 0;
+      this.navigateToTourStep();
+    },
+
+    // Navigate to current tour step
+    navigateToTourStep() {
+      const step = this.tour.steps[this.tour.currentStep];
+
+      // Navigate to panel if specified
+      if (step.id === 'providers') {
+        this.panel = 'providers';
+      } else if (step.id === 'dashboard') {
+        this.panel = 'dashboard';
+      } else if (step.id === 'vault') {
+        this.panel = 'vault';
+      }
+
+      // Auto-advance welcome step
+      if (step.id === 'welcome') {
+        setTimeout(() => {
+          this.nextTourStep();
+        }, 3000);
+      }
+    },
+
+    // Go to next tour step
+    nextTourStep() {
+      if (this.tour.currentStep < this.tour.steps.length - 1) {
+        this.tour.currentStep++;
+        this.navigateToTourStep();
+      } else {
+        this.endTour();
+      }
+    },
+
+    // Go to previous tour step
+    prevTourStep() {
+      if (this.tour.currentStep > 0) {
+        this.tour.currentStep--;
+        this.navigateToTourStep();
+      }
+    },
+
+    // End the tour
+    endTour() {
+      this.tour.isActive = false;
+      this.tour.completed = true;
+      localStorage.setItem('clasp_tour_completed', 'true');
+      this.showToast('Tour completed! Start using CLASP now.', 'success');
+    },
+
+    // Skip the tour
+    skipTour() {
+      this.tour.isActive = false;
+      localStorage.setItem('clasp_tour_completed', 'true');
+      this.showToast('Tour skipped. You can restart it anytime.', 'info');
+    },
+
+    // Restart tour
+    restartTour() {
+      this.tour.completed = false;
+      localStorage.removeItem('clasp_tour_completed');
+      this.startTour();
+    },
+
+    // Get current step
+    getCurrentTourStep() {
+      return this.tour.steps[this.tour.currentStep];
+    },
+
+    // Check if tour is completed
+    isTourCompleted() {
+      return this.tour.completed;
+    },
+
+    // Tour progress percentage
+    getTourProgress() {
+      return Math.round(((this.tour.currentStep + 1) / this.tour.steps.length) * 100);
+    },
+
     // Import encrypted backup
     async importEncryptedBackup(file, passphrase) {
       try {
@@ -425,8 +591,8 @@ function claspApp() {
 
     // Validate passphrase strength
     validatePassphraseStrength(passphrase) {
-      if (!passphrase || passphrase.length < 8) {
-        return { valid: false, message: 'Passphrase must be at least 8 characters' };
+      if (!passphrase || passphrase.length < 12) {
+        return { valid: false, message: 'Passphrase must be at least 12 characters' };
       }
 
       // Check for mixed case, numbers, special chars
@@ -437,7 +603,7 @@ function claspApp() {
 
       const strengthChecks = [hasUpper, hasLower, hasNumber, hasSpecial].filter(Boolean).length;
 
-      if (strengthChecks < 2) {
+      if (strengthChecks < 3) {
         return { valid: false, message: 'Passphrase should include mix of upper/lower case, numbers, and special characters' };
       }
 
@@ -844,6 +1010,26 @@ function claspApp() {
           this.closeCommandPalette();
         },
         category: 'Navigation'
+      },
+      {
+        id: 'start_tour',
+        name: 'Start Guided Tour',
+        description: 'Take a tour of CLASP features',
+        action: () => {
+          this.startTour();
+          this.closeCommandPalette();
+        },
+        category: 'Help'
+      },
+      {
+        id: 'restart_tour',
+        name: 'Restart Tour',
+        description: 'Restart the guided tour from beginning',
+        action: () => {
+          this.restartTour();
+          this.closeCommandPalette();
+        },
+        category: 'Help'
       }
     ],
 
