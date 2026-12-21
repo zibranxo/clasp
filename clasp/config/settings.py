@@ -102,7 +102,7 @@ class _YamlConfigSource(PydanticBaseSettingsSource):
 class ServerConfig(BaseModel):
     host: str = "127.0.0.1"
     port: int = 8082
-    api_key: str = "freecc"
+    api_key: str = ""
     """Bearer token that Claude Code sends in the Authorization header."""
     request_timeout_seconds: int = 300
     max_queue_depth: int = 50
