@@ -152,8 +152,8 @@ def test_ollama_profile():
     profile = PROVIDER_CATALOG["ollama"]
 
     assert profile.display_name == "Ollama (local)"
-    assert profile.base_url == "http://localhost:11434"
-    assert profile.transport == "anthropic_messages"
+    assert profile.base_url == "http://localhost:11434/v1"
+    assert profile.transport == "openai_chat"
     assert profile.rpm_limit == 9_999  # Artificially high
     assert profile.tpm_limit is None
     assert profile.daily_token_limit is None
