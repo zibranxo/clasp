@@ -31,6 +31,10 @@ class _FakeResponse:
         for c in self._chunks:
             yield c
 
+    async def aiter_lines(self) -> AsyncIterator[str]:
+        for c in self._chunks:
+            yield c
+
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
             raise RuntimeError("HTTP error")
@@ -94,7 +98,7 @@ async def test_stream_forwards_text_chunks() -> None:
     async for chunk in transport.stream({"messages": [], "model": "m"}, key="k", key_index=0):
         out.append(chunk)
 
-    assert out == ["a", "b"]
+    assert out == ["a\n", "\n", "b\n"]
 
 
 @pytest.mark.asyncio
