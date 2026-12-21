@@ -8,5 +8,19 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local caches and tooling state
+.pytest_cache/
+.ruff_cache/
+node_modules/
+
+# Databases and local runtime state
+*.db
+*.db-wal
+*.db-shm
+~/
+
+# Local scratch / agent directories
+.agents/
 dev/*
 fix/*
