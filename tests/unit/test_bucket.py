@@ -244,7 +244,7 @@ async def test_consume_actual_floors_at_zero():
 
 async def test_seconds_until_available_when_full():
     bucket = TokenBucket(rpm_limit=60, tpm_limit=None, soft_threshold=0.80)
-    assert bucket.seconds_until_available() == 0.0
+    assert await bucket.seconds_until_available() == 0.0
 
 
 async def test_seconds_until_available_when_empty():
@@ -252,7 +252,7 @@ async def test_seconds_until_available_when_empty():
     for _ in range(60):
         await bucket.consume()
     # refill_rate = 1 token/sec, deficit = 1.0 → ~1 second until next token.
-    assert bucket.seconds_until_available() == pytest.approx(1.0, abs=0.05)
+    assert await bucket.seconds_until_available() == pytest.approx(1.0, abs=0.05)
 
 
 async def test_rpm_used_property_tracks_consumption():

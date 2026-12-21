@@ -90,7 +90,7 @@ def test_429_on_key_zero_puts_it_in_cooldown_key_one_handles_next_request():
     assert (first_key, first_index) == ("key-0", 0)
 
     # That request comes back as a 429.
-    key_pool.record_429(first_index, retry_after_header="120")
+    _run(key_pool.record_429(first_index, retry_after_header="120"))
 
     # Next request: round-robin's own position would point at key-1 next
     # anyway, so a third request (wrapping back to index 0) proves this is
