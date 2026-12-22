@@ -101,16 +101,18 @@ def test_is_running_true_when_running():
 
 def test_is_running_stale_pid_removed():
     """Test that stale PID files are removed."""
+    from unittest.mock import patch
+
     test_pid_path = DEFAULT_PID_PATH.parent / "stale.pid"
 
     try:
-        # Write a PID that's likely not valid (unless we're incredibly lucky)
-        # Using 1 which is unlikely to be a valid process on most systems
-        test_pid_path.write_text("1", encoding="utf-8")
+        test_pid_path.write_text("999999", encoding="utf-8")
         assert test_pid_path.exists()
 
-        # Check is_running - should return False and remove file
-        running, pid = is_running(test_pid_path)
+        # Simulate a dead PID deterministically across Windows/Linux/macOS
+        # (PID 1 is init/systemd on Linux, so checking a real PID is flaky).
+        with patch("clasp.utils.pid.os.kill", side_effect=ProcessLookupError):
+            running, pid = is_running(test_pid_path)
         assert running is False
         assert pid is None
         assert not test_pid_path.exists()  # File should be removed
