@@ -169,14 +169,17 @@ function claspApp() {
           },
           keyMaterial,
           { name: 'AES-GCM', length: 256 },
-          true,
+          false,
           ['encrypt', 'decrypt']
         );
 
         this.vault.encryptionKey = key;
         this.vault.isEnabled = true;
         this.vault.isUnlocked = true;
-        this.vault.passphrase = passphrase;
+        this.vault.passphrase = '';
+        this.enableVaultPassphrase = '';
+        this.enableVaultConfirm = '';
+        this.resetVaultIdleTimer();
 
         // Save vault enabled status
         localStorage.setItem('clasp_vault_enabled', 'true');
@@ -223,14 +226,16 @@ function claspApp() {
           },
           keyMaterial,
           { name: 'AES-GCM', length: 256 },
-          true,
+          false,
           ['encrypt', 'decrypt']
         );
 
         this.vault.encryptionKey = key;
         this.vault.isUnlocked = true;
-        this.vault.passphrase = passphrase;
+        this.vault.passphrase = '';
+        this.unlockVaultPassphrase = '';
         this.vault.salt = salt;
+        this.resetVaultIdleTimer();
 
         // Load and decrypt config
         await this.loadEncryptedConfig();
@@ -244,13 +249,43 @@ function claspApp() {
       }
     },
 
+    // Auto-lock vault after 15 minutes of inactivity
+    _vaultIdleTimer: null,
+    _vaultIdleTimeoutMs: 15 * 60 * 1000,
+
+    resetVaultIdleTimer() {
+      if (this._vaultIdleTimer) {
+        clearTimeout(this._vaultIdleTimer);
+        this._vaultIdleTimer = null;
+      }
+      if (!this.vault.isEnabled || !this.vault.isUnlocked) return;
+      this._vaultIdleTimer = setTimeout(() => {
+        if (this.vault.isUnlocked) {
+          this.lockVault();
+          this.showToast('Vault auto-locked after inactivity', 'info');
+        }
+      }, this._vaultIdleTimeoutMs);
+    },
+
+    clearVaultIdleTimer() {
+      if (this._vaultIdleTimer) {
+        clearTimeout(this._vaultIdleTimer);
+        this._vaultIdleTimer = null;
+      }
+    },
+
     // Lock vault
     lockVault() {
-      // Clear sensitive data from memory
+      this.clearVaultIdleTimer();
+      // Drop references to key material and plaintext config/passphrase fields
       this.vault.isUnlocked = false;
       this.vault.passphrase = '';
       this.vault.encryptionKey = null;
       this.vault.initializationVector = null;
+      this.enableVaultPassphrase = '';
+      this.enableVaultConfirm = '';
+      this.unlockVaultPassphrase = '';
+      this.disableVaultPassphrase = '';
 
       // Clear config from memory (will need to unlock to access)
       this.config = {};
