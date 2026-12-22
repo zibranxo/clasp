@@ -4,6 +4,7 @@
 <img src="https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"/>
 <img src="https://img.shields.io/badge/FastAPI-Async-009688?style=for-the-badge&logo=fastapi" alt="FastAPI"/>
 <img src="https://img.shields.io/badge/Providers-18-orange?style=for-the-badge" alt="18 Providers"/>
+<img src="https://img.shields.io/badge/Tests-957_passed_%7C_41_skipped-brightgreen?style=for-the-badge" alt="957 passed, 41 skipped"/>
 
 <br/><br/>
 
@@ -569,6 +570,9 @@ Graceful shutdown — stops accepting new queued requests, drains in-flight queu
 ### `clasp reset [PROVIDER]`
 Force-clear circuit breakers and exponential backoff cooldowns.
 
+### `clasp vault <status|enable|export|import|disable>`
+Manage passphrase-protected AES-256-GCM configuration backups at `~/.clasp/vault.json` (requires `uv sync --extra vault`). See [Command Line Usage](#command-line-usage) above for examples.
+
 ---
 
 ## 🏗️ Architecture
@@ -701,7 +705,7 @@ uv run pytest tests/integration -v
 uv run pytest -v
 ```
 
-Latest verified run (Python 3.11, dev extras): **957 passed, 41 skipped, 0 failed** (`.\.venv\Scripts\pytest.exe --tb=short -q`, 53.52s).
+Latest verified run (Python 3.11, dev extras): **957 passed, 41 skipped, 0 failed** (53.52s).
 
 ---
 
@@ -762,3 +766,4 @@ CLASP builds on and extends [Alishahryar1/free-claude-code](https://github.com/A
 ## 📄 License
 
 See `LICENSE` (to be added alongside the upstream MIT copyright notice from `Alishahryar1/free-claude-code`).
+
