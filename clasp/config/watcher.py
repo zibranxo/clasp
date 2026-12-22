@@ -181,6 +181,10 @@ class ConfigWatcher:
             return
 
         config_path = self._config_path()
+        if not config_path.exists():
+            logger.debug("Config file does not exist yet; watcher idling", path=str(config_path))
+            await asyncio.Event().wait()
+            return
         logger.info("Config watcher started", path=str(config_path))
 
         try:
