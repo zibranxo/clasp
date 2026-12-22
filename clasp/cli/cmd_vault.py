@@ -69,13 +69,24 @@ def _derive_key(passphrase: str, salt: bytes) -> bytes:
     return kdf.derive(passphrase.encode("utf-8"))
 
 
+def _zero_buffer(buf: bytearray) -> None:
+    """Best-effort overwrite of a mutable byte buffer (Python strings remain GC-managed)."""
+    for i in range(len(buf)):
+        buf[i] = 0
+
+
 def encrypt_payload(plaintext: bytes, passphrase: str) -> dict:
     """Encrypt *plaintext* into the CLASP vault JSON structure."""
     AESGCM, _, _ = _require_crypto()
     salt = os.urandom(SALT_BYTES)
     iv = os.urandom(IV_BYTES)
-    key = _derive_key(passphrase, salt)
-    ciphertext = AESGCM(key).encrypt(iv, plaintext, None)
+    key_buf = bytearray(_derive_key(passphrase, salt))
+    plain_buf = bytearray(plaintext)
+    try:
+        ciphertext = AESGCM(bytes(key_buf)).encrypt(iv, bytes(plain_buf), None)
+    finally:
+        _zero_buffer(key_buf)
+        _zero_buffer(plain_buf)
     now_ms = int(time.time() * 1000)
     return {
         "version": "1.0",
@@ -96,8 +107,11 @@ def decrypt_payload(envelope: dict, passphrase: str) -> bytes:
     enc = envelope["encryptedConfig"]
     iv = bytes(enc["iv"])
     data = bytes(enc["data"])
-    key = _derive_key(passphrase, salt)
-    return AESGCM(key).decrypt(iv, data, None)
+    key_buf = bytearray(_derive_key(passphrase, salt))
+    try:
+        return AESGCM(bytes(key_buf)).decrypt(iv, data, None)
+    finally:
+        _zero_buffer(key_buf)
 
 
 def _prompt_passphrase(confirm: bool = False) -> str:
