@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://img.shields.io/badge/CLASP-v2.0-blueviolet?style=for-the-badge&logo=anthropic" alt="CLASP v2.0"/>
+<img src="https://img.shields.io/badge/CLASP-v0.1.0-blueviolet?style=for-the-badge&logo=anthropic" alt="CLASP v0.1.0"/>
 <img src="https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"/>
 <img src="https://img.shields.io/badge/FastAPI-Async-009688?style=for-the-badge&logo=fastapi" alt="FastAPI"/>
 <img src="https://img.shields.io/badge/Providers-18-orange?style=for-the-badge" alt="18 Providers"/>
@@ -46,9 +46,8 @@ CLASP routes your AI requests across **18 upstream providers**, pre-emptively tr
 | 🛡️ **Circuit Breakers** | Per-key exponential backoff, keeps the rest of the pool alive |
 | 📊 **Real-Time Dashboard** | Live TUI + Web UI showing rate limit burn, queue depth, and key health |
 | 🔄 **GitHub Actions CI/CD** | Automated AI code reviews powered by free-tier providers |
-| 🔐 **Browser Vault Encryption** | Client-side Web Crypto (`PBKDF2` + `AES-256-GCM`) for browser `localStorage` |
+| 🔐 **Vault & Key Management** | Browser `localStorage` encryption (non-extractable Web Crypto `AES-256-GCM` key, idle auto-lock) + `clasp vault` CLI |
 | ⌨️ **Command Palette** | Keyboard-driven interface for power users (Ctrl+K / Cmd+K) |
-| 🔑 **Secure Key Management** | Passphrase-protected vault with backup/import functionality |
 | 📋 **Command History** | Track frequently used actions and favorites |
 
 ---
@@ -116,15 +115,15 @@ Claude Code requests now pass through the local proxy. Upstream 429 responses ma
     OpenRouter   Wafer         Z.ai        (+ 10 more)
 ```
 
-### The 429 Problem — Solved
+### How CLASP Reduces 429s
 
-Claude Code makes **dozens of background API calls per session** (quota probes, token counts, title generation, suggestion queries). On a 15 RPM free tier, these saturate your quota in seconds.
+Claude Code makes **dozens of background API calls per session** (quota probes, token counts, title generation, suggestion queries). On a tight free tier, these eat into your quota quickly.
 
-CLASP solves this in three ways:
+CLASP cuts down on those failures in three ways:
 
-1. **Pre-emptive queuing** — CLASP tracks your RPM/TPM usage locally using a Token Bucket. At 80% capacity, it starts queuing new requests *before* a 429 ever fires.
-2. **Instant local answers** — Trivial probes (quota checks, title gen, file path extraction) are answered in microseconds without hitting any API.
-3. **Failover chain** — If a provider exhausts, requests immediately reroute to the next healthy provider in your configured chain.
+1. **Pre-emptive queuing** — CLASP tracks RPM/TPM locally using a Token Bucket. At 80% capacity it marks the key `soft_throttled` and prefers healthier keys or queues before hitting configured limits.
+2. **Local probe responses** — Trivial probes (quota checks, title gen, file path extraction) are answered locally without an upstream call.
+3. **Failover chain** — When a key hits an upstream 429 or runs low on headroom, requests reroute to the next available provider in your configured chain.
 
 ---
 
@@ -255,7 +254,7 @@ web_fetch_allow_private_networks: false  # keep false for safety
 
 ## ⚡ Agent Optimization Mocks
 
-CLASP answers Claude Code's startup probes **locally** with zero-latency fabricated responses, eliminating unnecessary upstream round-trips:
+CLASP answers Claude Code's startup probes **locally** without an upstream round-trip, reducing unnecessary calls:
 
 | Probe | What CLASP Does | Effect |
 |---|---|---|
@@ -386,7 +385,7 @@ Client-side encryption for API keys stored in browser `localStorage`, built on t
 | **Encryption Algorithm** | AES-256-GCM (Authenticated Encryption) |
 | **Key Derivation** | PBKDF2-HMAC-SHA256 with 100,000 iterations |
 | **Salt Generation** | Unique 128-bit salt per vault |
-| **Memory Protection** | Secure wiping of sensitive data |
+| **Key Hardening** | Non-extractable Web Crypto `CryptoKey`, passphrase cleared immediately (not stored in app state), 15-min idle auto-lock; best-effort `bytearray` zeroing in `clasp vault` CLI |
 | **Backup Format** | Encrypted JSON with integrity protection |
 | **Local Passphrase** | Passphrase is used only in-browser via Web Crypto API |
 
@@ -516,6 +515,18 @@ clasp vault disable
 
 ---
 
+## 🤖 Remote Access & Messaging Bots
+
+CLASP includes a messaging subsystem (`clasp/messaging/`, derived from `free-claude-code`) for driving headless Claude Code sessions remotely:
+
+- **Platforms:** Telegram (`clasp/messaging/platforms/telegram.py`) and Discord (`clasp/messaging/platforms/discord.py`) with platform-specific markdown renderers (`clasp/messaging/rendering/`).
+- **Conversation trees:** persistent branching session/reply tracking (`clasp/messaging/trees/`).
+- **Voice transcription:** optional Whisper (local CPU/CUDA) or NVIDIA NIM Riva gRPC transcription (`clasp/messaging/transcription.py`, `clasp/providers/nvidia_nim_voice.py`).
+
+Bot platform SDKs and voice transcription packages are optional and not installed by default.
+
+---
+
 ## 🖥️ CLI Reference
 
 ### `clasp init`
@@ -553,7 +564,7 @@ Example output:
 ```
 
 ### `clasp stop`
-Graceful shutdown — drains the queue and serializes all rate limit state to `~/.clasp/ratelimit.json`.
+Graceful shutdown — stops accepting new queued requests, drains in-flight queued items (up to a 10 s timeout, failing any still-pending items cleanly), and flushes cooldowns, failure counts, and daily counters to `~/.clasp/ratelimit.json`.
 
 ### `clasp reset [PROVIDER]`
 Force-clear circuit breakers and exponential backoff cooldowns.
@@ -569,11 +580,12 @@ flowchart TB
     subgraph CLASP ["⚡ CLASP — localhost:8082"]
         direction TB
 
-        subgraph FastPath ["🚀 Fast Path (Zero Latency)"]
+        subgraph FastPath ["🚀 Fast Path (Local)"]
             Mocks["Agent Mocks\n(quota · prefix · title · filepath)"]
             WebTools["Local Web Tools\n(DuckDuckGo · SSRF-safe fetch)"]
         end
 
+        Cache["💾 Cache\n(LRU + SQLite, opt-in Semantic)"]
         Decoder["🧩 Model ID Decoder\nanthropic/{p}/{m}\nclaude-3-clasp-no-thinking/{p}/{m}"]
         Router["🔀 Provider Router + Failover Chain"]
 
@@ -585,7 +597,6 @@ flowchart TB
             SSEHold["SSE-Hold (keep-alive comments)"]
         end
 
-        Cache["💾 Cache\n(LRU + SQLite, opt-in Semantic)"]
         Translator["🔄 Protocol Translator\nAnthropic ↔ OpenAI ↔ Native"]
     end
 
@@ -596,12 +607,12 @@ flowchart TB
         Kimi["Kimi"]
         OR["OpenRouter"]
         Local["Ollama / LM Studio / llamacpp"]
-        More["+ 12 more..."]
+        More["+ 10 more..."]
     end
 
     Client == "POST /v1/messages\nPOST /v1/responses" ==> CLASP
     CLASP --> FastPath
-    CLASP --> Decoder --> Router --> RateLimitEngine --> Cache --> Translator
+    CLASP --> Cache --> Decoder --> Router --> RateLimitEngine --> Translator
     Translator ==> Upstream
 
     classDef client fill:#2d3748,stroke:#7c3aed,color:#fff,stroke-width:2px
@@ -620,18 +631,20 @@ flowchart TB
 ## 🔬 Rate Limit Engine Deep Dive
 
 ### Token Bucket (Pre-emptive)
-Unlike reactive proxies that wait for a `429` error, CLASP tracks RPM and TPM **locally** using a dual-dimension Token Bucket per provider and per API key. A configurable soft-threshold (default 80%) triggers queuing before the limit is ever reached upstream.
+Unlike reactive proxies that wait for a `429` error, CLASP tracks RPM and TPM **locally** using a dual-dimension Token Bucket per provider and per API key. A configurable soft-threshold (default 80%) marks a key `soft_throttled` and prefers other keys or queues before hitting configured limits — without falsely tripping its circuit breaker.
 
 ### Multi-Key Pool Rotation
-Multiple API keys per provider are managed as a `KeyPool`. Requests use round-robin selection across healthy keys. When a key trips its circuit breaker (after a 429 or 5xx), it enters exponential backoff while the other keys in the pool continue serving traffic.
+Multiple API keys per provider are managed as a `KeyPool`. Requests use round-robin selection across healthy keys. When a key receives an upstream 429 or repeated failures (5xx/timeouts), it enters exponential backoff while other keys in the pool continue serving traffic.
 
 ### 429 Absorption Flow
 ```
-Request arrives → token bucket full → trip circuit breaker
-  → try next provider in chain
+Local soft threshold reached → mark key `soft_throttled` → pick another key / provider (no breaker trip)
+
+Upstream 429 received → record cooldown + circuit-breaker strike on failed key
+  → try immediate failover to next healthy provider in chain (serving key gets credit)
     → all providers busy → enter PriorityQueue
-      → SSE-hold sends keep-alive comments to client (connection stays open)
-        → when any key/provider recovers → dequeue → fulfill → stream back
+      → SSE-hold sends keep-alive comments (connection stays open)
+        → when a key/provider recovers → dequeue → fulfill → stream back
 ```
 
 ### Persistence Across Restarts
@@ -688,7 +701,7 @@ uv run pytest tests/integration -v
 uv run pytest -v
 ```
 
-Latest verified run (Python 3.11, dev extras): **954 passed, 41 skipped, 0 failed** (`.\.venv\Scripts\pytest.exe --tb=short -q`).
+Latest verified run (Python 3.11, dev extras): **957 passed, 41 skipped, 0 failed** (`.\.venv\Scripts\pytest.exe --tb=short -q`, 53.52s).
 
 ---
 
