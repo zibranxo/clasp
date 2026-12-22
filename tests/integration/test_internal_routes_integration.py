@@ -90,6 +90,7 @@ def _make_app(monkeypatch: pytest.MonkeyPatch, settings_obj: _RuntimeSettings) -
     app = FastAPI()
     app.dependency_overrides[internal_routes.get_settings] = lambda: settings_obj
     app.dependency_overrides[internal_routes.get_settings_validator] = lambda: _SettingsValidator
+    monkeypatch.setattr(internal_routes, "get_settings", lambda: settings_obj)
     app.add_middleware(IPGuard)
     app.include_router(internal_routes.router)
     return app
