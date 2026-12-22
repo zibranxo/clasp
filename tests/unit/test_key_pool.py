@@ -271,6 +271,21 @@ class TestHealthSummary:
         summary = await pool.health_summary()
         assert summary["keys"][0]["redacted"] == "***"
 
+    async def test_soft_throttled_key_distinct_from_cooling_and_circuit_open(self):
+        pool = _make_pool(1, rpm_limit=5, soft_threshold=0.80)
+        # Exhaust down to soft-threshold reserve (80% used -> 1 left -> next denied).
+        for _ in range(4):
+            assert await pool.pick_key() is not None
+        assert await pool.pick_key() is None
+
+        summary = await pool.health_summary()
+        assert summary["soft_throttled"] == 1
+        assert summary["keys"][0]["status"] == "soft_throttled"
+        assert summary["keys"][0]["bucket_wait_seconds"] >= 0.0
+        # Circuit breaker MUST remain closed and key MUST NOT be in cooldown.
+        assert await pool.circuit_breakers[0].get_state() == "closed"
+        assert pool._cooldown.is_cooling("test_provider", 0) is False
+
 
 # ===========================================================================
 # Circuit breaker integration: tripped breaker also blocks selection,
