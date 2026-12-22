@@ -118,48 +118,62 @@ def test_restore_redacted():
 
 
 def test_get_live_status():
-    """Test _get_live_status function."""
+    """Test _get_live_status delegates to live telemetry and registry key pools."""
     settings = MagicMock(spec=Settings)
     settings.providers = {
-        "nvidia_nim": MagicMock(
-            enabled=True,
-            keys=["key1", "key2"]
-        ),
-        "gemini": MagicMock(
-            enabled=False,
-            keys=[]
-        ),
-        "ollama": MagicMock(
-            enabled=True,
-            keys=[]
-        )
+        "nvidia_nim": MagicMock(enabled=True, keys=["key1", "key2"]),
+        "gemini": MagicMock(enabled=False, keys=[]),
+        "ollama": MagicMock(enabled=True, keys=[]),
     }
 
-    with patch("clasp.internal.routes.get_settings", return_value=settings):
+    nim_pool = MagicMock()
+    nim_pool.health_summary = AsyncMock(
+        return_value={
+            "total": 2,
+            "healthy": 2,
+            "keys": [
+                {"index": 0, "redacted": "***", "status": "healthy"},
+                {"index": 1, "redacted": "***", "status": "healthy"},
+            ],
+        }
+    )
+    ollama_pool = MagicMock()
+    ollama_pool.health_summary = AsyncMock(
+        return_value={
+            "total": 1,
+            "healthy": 1,
+            "keys": [{"index": 0, "redacted": "***", "status": "healthy"}],
+        }
+    )
+    fake_registry = MagicMock()
+    fake_registry.get_key_pool.side_effect = lambda name: {
+        "nvidia_nim": nim_pool,
+        "ollama": ollama_pool,
+    }.get(name)
+
+    with (
+        patch("clasp.config.settings.get_settings", return_value=settings),
+        patch("clasp.providers.registry.get_registry", return_value=fake_registry),
+    ):
         status = asyncio.run(_get_live_status())
 
-        assert isinstance(status, dict)
-        assert status["status"] == "healthy"
-        assert status["uptime_seconds"] == 0
-        assert status["active_requests"] == 0
-        assert status["queue_depth"] == 0
+    assert isinstance(status, dict)
+    assert status["status"] == "healthy"
+    assert status["uptime_seconds"] >= 0
+    assert status["active_requests"] == 0
+    assert status["queue_depth"] == 0
 
-        # Check providers
-        assert "nvidia_nim" in status["providers"]
-        assert "gemini" in status["providers"]
-        assert "ollama" in status["providers"]
+    assert "nvidia_nim" in status["providers"]
+    assert "gemini" in status["providers"]
+    assert "ollama" in status["providers"]
 
-        # nvidia_nim should be HEALTHY (enabled)
-        assert status["providers"]["nvidia_nim"]["status"] == "HEALTHY"
-        assert status["providers"]["nvidia_nim"]["keys"][0]["index"] == 0
-        assert status["providers"]["nvidia_nim"]["keys"][0]["redacted"] == "***"
-        assert status["providers"]["nvidia_nim"]["keys"][0]["status"] == "HEALTHY"
+    assert status["providers"]["nvidia_nim"]["status"] == "HEALTHY"
+    assert status["providers"]["nvidia_nim"]["keys"][0]["index"] == 0
+    assert status["providers"]["nvidia_nim"]["keys"][0]["redacted"] == "***"
+    assert status["providers"]["nvidia_nim"]["keys"][0]["status"] == "healthy"
 
-        # gemini should be OFF (disabled)
-        assert status["providers"]["gemini"]["status"] == "OFF"
-
-        # ollama should be HEALTHY (enabled local provider)
-        assert status["providers"]["ollama"]["status"] == "HEALTHY"
+    assert status["providers"]["gemini"]["status"] == "OFF"
+    assert status["providers"]["ollama"]["status"] == "HEALTHY"
 
 
 def test_internal_router_exists():

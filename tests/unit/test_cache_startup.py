@@ -35,7 +35,7 @@ async def test_lifespan_initializes_response_cache_when_enabled(tmp_path: Path):
         patch("clasp.providers.registry.build_registry"),
         patch("clasp.ratelimit.persistence.load_state", return_value={}),
         patch("clasp.ratelimit.persistence.save_state") as mock_save,
-        patch("clasp.config.watcher.ConfigWatcher.run", return_value=_idle_coro()),
+        patch("clasp.config.watcher.ConfigWatcher.run", side_effect=_idle_coro),
     ):
         async with lifespan(app):
             cache = rc.get_cache()
@@ -60,7 +60,7 @@ async def test_lifespan_skips_response_cache_when_disabled():
         patch("clasp.providers.registry.build_registry"),
         patch("clasp.ratelimit.persistence.load_state", return_value={}),
         patch("clasp.ratelimit.persistence.save_state"),
-        patch("clasp.config.watcher.ConfigWatcher.run", return_value=_idle_coro()),
+        patch("clasp.config.watcher.ConfigWatcher.run", side_effect=_idle_coro),
     ):
         async with lifespan(app):
             assert rc.get_cache() is None
