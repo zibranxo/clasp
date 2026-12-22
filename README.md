@@ -133,39 +133,41 @@ CLASP solves this in three ways:
 The config lives at `~/.clasp/config.yaml`. Generated automatically by `clasp init`.
 
 ```yaml
-providers:
-  - name: nvidia_nim
-    api_keys:
-      - <YOUR_NIM_KEY_1>
-      - <YOUR_NIM_KEY_2>   # multiple keys = pooled quota
-    rpm_limit: 40
-    tpm_limit: null
-    soft_threshold: 0.80   # start queuing at 80% capacity
-
-  - name: deepseek
-    api_keys: [<YOUR_DEEPSEEK_KEY>]
-    rpm_limit: 60
-
-  - name: gemini
-    api_keys: [<YOUR_GEMINI_KEY>]
-    rpm_limit: 15
-    tpm_limit: 1000000
-
-  - name: groq
-    api_keys: [<YOUR_GROQ_KEY>]
-    rpm_limit: 30
-
 provider_chain:            # failover order
   - nvidia_nim
   - deepseek
   - gemini
   - groq
 
+providers:
+  nvidia_nim:
+    enabled: true
+    keys:
+      - <YOUR_NIM_KEY_1>
+      - <YOUR_NIM_KEY_2>   # multiple keys = pooled quota
+    rpm_limit: 40
+    soft_threshold_pct: 80 # start queuing at 80% capacity
+
+  deepseek:
+    enabled: true
+    keys: [<YOUR_DEEPSEEK_KEY>]
+    rpm_limit: 60
+
+  gemini:
+    enabled: true
+    keys: [<YOUR_GEMINI_KEY>]
+    rpm_limit: 15
+    tpm_limit: 1000000
+
+  groq:
+    enabled: true
+    keys: [<YOUR_GROQ_KEY>]
+    rpm_limit: 30
+
 # Feature flags
 fast_prefix_detection: true       # intercept shell prefix probes locally
 enable_title_generation_skip: true
-enable_web_server_tools: true     # local web_search + web_fetch
-enable_codex_support: true        # POST /v1/responses for Codex
+enable_web_server_tools: false    # local web_search + web_fetch
 ```
 
 ---
@@ -185,8 +187,8 @@ enable_codex_support: true        # POST /v1/responses for Codex
 | **Fireworks AI** | `fireworks` | Anthropic Messages | Varies | Native Anthropic |
 | **DeepSeek** | `deepseek` | Anthropic Messages | 60 RPM | Strips unsupported attachments automatically |
 | **Kimi (Moonshot AI)** | `kimi` | Anthropic Messages | Varies | Anthropic-compatible |
-| **OpenCode Zen** | `opencode` | Anthropic Messages | Curated | Gateway |
-| **OpenCode Go** | `opencode_go` | Anthropic Messages | Subscription | Gateway |
+| **OpenCode Zen** | `opencode` | OpenAI Chat | Curated | Gateway |
+| **OpenCode Go** | `opencode_go` | OpenAI Chat | Subscription | Gateway |
 | **Wafer** | `wafer` | Anthropic Messages | Varies | Wafer Pass |
 | **Z.ai** | `zai` | Anthropic Messages | Varies | Anthropic-compatible |
 | **Together AI** | `together` | OpenAI Chat | Varies | Multi-model |
@@ -197,8 +199,8 @@ enable_codex_support: true        # POST /v1/responses for Codex
 | Provider | Key | Transport | Notes |
 |---|---|---|---|
 | **Ollama** | `ollama` | OpenAI Chat | Any local model (`localhost:11434/v1`) |
-| **LM Studio** | `lm_studio` | Anthropic Messages | Any local model |
-| **llama.cpp** | `llamacpp` | Anthropic Messages | Direct llama.cpp server |
+| **LM Studio** | `lm_studio` | OpenAI Chat | Any local model (`localhost:1234/v1`) |
+| **llama.cpp** | `llamacpp` | OpenAI Chat | Direct llama.cpp server (`localhost:8080/v1`) |
 
 ---
 
@@ -481,17 +483,22 @@ storage: browser localStorage
 
 ### Command Line Usage
 
+Requires the optional `vault` extra (`uv sync --extra vault`):
+
 ```bash
 # Check vault status
 clasp vault status
 
-# Export backup (when unlocked)
+# Encrypt ~/.clasp/config.yaml into ~/.clasp/vault.json
+clasp vault enable
+
+# Export encrypted backup
 clasp vault export backup.json
 
-# Import backup
+# Import encrypted backup
 clasp vault import backup.json
 
-# Disable vault (decrypts to plaintext)
+# Disable vault (decrypts back to config.yaml and removes vault.json)
 clasp vault disable
 ```
 
@@ -542,7 +549,7 @@ One-line health snapshot of the rate limit engine.
 Example output:
 
 ```
-[CLASP] NIM(31/40 rpm) → Gemini-2.0-Flash | Queue: 0 | Keys: 3/4 healthy | 1,247 req today | Uptime: 4h 12m
+[CLASP] NIM(31/40 rpm)→Gemini | Queue:0 | Keys:3/4 healthy | 1.2k req today
 ```
 
 ### `clasp stop`
@@ -628,7 +635,7 @@ Request arrives → token bucket full → trip circuit breaker
 ```
 
 ### Persistence Across Restarts
-Rate limit state, circuit breaker cooldowns, and bucket counters can be persisted to disk (`~/.clasp/ratelimit.json`) on shutdown and restored on the next boot.
+Cooldown timers, failure counts, and daily usage counters are persisted to disk (`~/.clasp/ratelimit.json`) periodically and flushed on graceful server shutdown, then restored on the next boot.
 
 ---
 
@@ -661,6 +668,7 @@ uv run clasp init
 |---|---|
 | Dev / tests (`pytest`, `ruff`, `ty`) | `uv sync --extra dev` |
 | Semantic Cache (`sentence-transformers`, `faiss-cpu`) | `uv sync --extra semantic` |
+| Vault CLI (`cryptography`) | `uv sync --extra vault` |
 | All optional extras | `uv sync --all-extras` |
 
 ---
@@ -679,6 +687,8 @@ uv run pytest tests/integration -v
 # All tests
 uv run pytest -v
 ```
+
+Latest verified run (Python 3.11, dev extras): **954 passed, 41 skipped, 0 failed** (`.\.venv\Scripts\pytest.exe --tb=short -q`).
 
 ---
 
