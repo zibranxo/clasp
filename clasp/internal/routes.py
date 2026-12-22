@@ -811,33 +811,3 @@ async def clear_session(request: Request) -> dict[str, Any]:
         _session_store.pop(session_id)
 
     return {"status": "ok", "message": "Session cleared"}
-
-
-# ---------------------------------------------------------------------------
-# ── Routing Events (for React UI) ──────────────────────────────────────────
-# ---------------------------------------------------------------------------
-
-
-@router.get("/routing-events", summary="List routing events")
-async def list_routing_events() -> list[dict[str, Any]]:
-    """
-    Return recent routing events for the dashboard.
-    """
-    try:
-        from clasp.api.service import get_recent_routing_events  # type: ignore[import]
-        return await get_recent_routing_events()
-    except ImportError:
-        return []
-
-
-@router.post("/routing-events/clear", summary="Clear routing events")
-async def clear_routing_events() -> dict[str, Any]:
-    """
-    Clear all routing events.
-    """
-    try:
-        from clasp.api.service import clear_routing_events  # type: ignore[import]
-        await clear_routing_events()
-    except ImportError:
-        pass
-    return {"status": "ok"}

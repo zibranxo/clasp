@@ -207,7 +207,6 @@ async def _run_web_fetch(url: str, egress: WebFetchEgressPolicy) -> dict[str, st
             sockaddr = row[4]
             ip_addresses.append(sockaddr[0])
 
-        backend = PinnedNetworkBackend(ip_addresses)
         transport = PinnedHTTPTransport(ip_addresses)
         try:
             async with httpx.AsyncClient(
