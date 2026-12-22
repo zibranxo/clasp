@@ -135,9 +135,22 @@ async def on_upstream_429(
         config.max_queue_wait_seconds if config is not None else queue_mgr.max_wait_seconds
     )
 
+    from clasp.providers.base import stream_outcome_var  # noqa: PLC0415
+
+    outcome = stream_outcome_var.get()
+    if outcome is not None:
+        outcome["queued"] = True
+
     async for chunk in sse_hold.hold_until_resolved(
         future,
         max_wait,
         keepalive_interval_seconds=keepalive_interval_seconds,
     ):
+        if (
+            outcome is not None
+            and isinstance(chunk, str)
+            and chunk.startswith("event: error")
+            and "overloaded_error" in chunk
+        ):
+            outcome["failed_event"] = True
         yield chunk
