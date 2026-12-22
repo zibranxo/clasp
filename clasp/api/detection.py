@@ -4,7 +4,15 @@ Detects quota checks, title generation, prefix detection, safety classifier,
 suggestion mode, and filepath extraction requests to enable targeted handling.
 """
 
+import re
 from typing import Any
+
+_QUOTA_WORD_RE = re.compile(r"\bquota\b", re.IGNORECASE)
+
+
+def _get_messages(request_data: Any) -> list[Any]:
+    messages = get_field(request_data, "messages", [])
+    return messages if isinstance(messages, list) else []
 
 
 def get_field(obj: Any, key: str, default: Any = None) -> Any:
@@ -36,18 +44,22 @@ def extract_text_from_content(content: Any) -> str:
 def is_quota_check_request(request_data: dict[str, Any]) -> bool:
     """Check if this is a quota probe request.
 
-    Quota checks are typically simple requests with max_tokens=1
-    and a single message containing the word "quota".
+    Quota checks are typically simple requests with max_tokens=1, no tools,
+    and a single user message containing the word "quota".
     """
+    if get_field(request_data, "tools"):
+        return False
     max_tokens = get_field(request_data, "max_tokens")
-    messages = get_field(request_data, "messages", [])
+    messages = _get_messages(request_data)
     if (
-        max_tokens == 1
+        isinstance(max_tokens, int)
+        and not isinstance(max_tokens, bool)
+        and max_tokens == 1
         and len(messages) == 1
         and get_field(messages[0], "role") == "user"
     ):
         text = extract_text_from_content(get_field(messages[0], "content"))
-        if "quota" in text.lower():
+        if _QUOTA_WORD_RE.search(text):
             return True
     return False
 
@@ -60,7 +72,8 @@ def is_title_generation_request(request_data: dict[str, Any]) -> bool:
     """
     system = get_field(request_data, "system")
     tools = get_field(request_data, "tools")
-    if not system or tools:
+    messages = _get_messages(request_data)
+    if not system or tools or len(messages) != 1 or get_field(messages[0], "role") != "user":
         return False
     system_text = extract_text_from_content(system).lower()
     if "title" not in system_text:
@@ -81,7 +94,7 @@ def is_prefix_detection_request(request_data: dict[str, Any]) -> tuple[bool, str
     Returns:
         Tuple of (is_prefix_request, command_string)
     """
-    messages = get_field(request_data, "messages", [])
+    messages = _get_messages(request_data)
     if len(messages) != 1 or get_field(messages[0], "role") != "user":
         return False, ""
 
@@ -119,15 +132,16 @@ def is_safety_classifier_request(request_data: dict[str, Any]) -> bool:
 def is_suggestion_mode_request(request_data: dict[str, Any]) -> bool:
     """Check if this is a suggestion mode request.
 
-    Suggestion mode requests contain "[SUGGESTION MODE:" in the user's message,
-    used for auto-suggesting what the user might type next.
+    Suggestion mode requests contain "[SUGGESTION MODE:" in the latest user
+    message and do not carry tool definitions.
     """
-    messages = get_field(request_data, "messages", [])
-    for msg in messages:
+    if get_field(request_data, "tools"):
+        return False
+    messages = _get_messages(request_data)
+    for msg in reversed(messages):
         if get_field(msg, "role") == "user":
             text = extract_text_from_content(get_field(msg, "content"))
-            if "[SUGGESTION MODE:" in text:
-                return True
+            return "[SUGGESTION MODE:" in text
     return False
 
 
@@ -143,7 +157,7 @@ def is_filepath_extraction_request(
     Returns:
         Tuple of (is_filepath_request, command, output)
     """
-    messages = get_field(request_data, "messages", [])
+    messages = _get_messages(request_data)
     if len(messages) != 1 or get_field(messages[0], "role") != "user":
         return False, "", ""
     tools = get_field(request_data, "tools")
