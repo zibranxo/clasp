@@ -36,6 +36,13 @@ class QueueTimeoutError(Exception):
         super().__init__(message)
 
 
+class QueueShutdownError(QueueTimeoutError):
+    """Raised when a queued request is rejected or aborted due to server shutdown."""
+
+    def __init__(self, message: str = "Server shutting down."):
+        super().__init__(message)
+
+
 @dataclass
 class QueuedRequest:
     request: AnthropicRequest
@@ -54,16 +61,62 @@ class QueueManager:
             asyncio.PriorityQueue()
         )
         self._seq: int = 0  # monotonic tiebreaker — prevents QueuedRequest comparison
+        self._draining: bool = False
+        self._pending: set[QueuedRequest] = set()
+
+    @property
+    def is_draining(self) -> bool:
+        return self._draining
 
     async def enqueue(self, req: QueuedRequest) -> None:
         """Add *req* to the priority queue, to be picked up by drain_task()."""
+        if self._draining:
+            if not req.future.done():
+                req.future.set_exception(QueueShutdownError())
+            logger.info("request rejected — queue is draining for shutdown")
+            return
         self._seq += 1
+        self._pending.add(req)
         await self._q.put((req.priority, req.enqueued_at, self._seq, req))
         logger.info(
             "request queued",
             priority=req.priority,
             queue_size=self._q.qsize(),
         )
+
+    async def drain_gracefully(self, timeout_seconds: float = 10.0) -> int:
+        """
+        Stop accepting new queued requests and give already-queued items up to
+        *timeout_seconds* to finish via ``drain_task()``.
+
+        Any requests still unresolved when the deadline expires are failed
+        cleanly with ``QueueShutdownError`` so SSE clients receive an error
+        event instead of an abrupt TCP disconnect. Returns the number of
+        unfinished requests aborted at timeout.
+        """
+        self._draining = True
+        remaining_count = len(self._pending)
+        if remaining_count:
+            logger.info(
+                "queue graceful drain started",
+                pending=remaining_count,
+                timeout_seconds=timeout_seconds,
+            )
+            try:
+                await asyncio.wait_for(self._q.join(), timeout=timeout_seconds)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "queue graceful drain timed out; aborting remaining requests",
+                    pending=len(self._pending),
+                )
+
+        aborted = 0
+        for req in list(self._pending):
+            if not req.future.done():
+                req.future.set_exception(QueueShutdownError())
+                aborted += 1
+        self._pending.clear()
+        return aborted
 
     def qsize(self) -> int:
         return self._q.qsize()
@@ -107,6 +160,7 @@ class QueueManager:
                         if time.monotonic() - req.enqueued_at > self.max_wait_seconds:
                             if not req.future.done():
                                 req.future.set_exception(QueueTimeoutError())
+                            self._pending.discard(req)
                             self._q.task_done()
                             break
                         await asyncio.sleep(self.drain_poll_interval)
@@ -154,6 +208,7 @@ class QueueManager:
                                 op = registry.get_key_pool(orig_name)
                                 if op is not None:
                                     await op.record_error(key_idx)
+                        self._pending.discard(req)
                         self._q.task_done()
             except asyncio.CancelledError:
                 raise

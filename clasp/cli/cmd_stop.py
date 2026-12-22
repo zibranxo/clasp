@@ -23,7 +23,7 @@ from pathlib import Path
 import typer
 
 _PID_PATH = Path.home() / ".clasp" / "clasp.pid"
-_WAIT_TIMEOUT = 15.0    # seconds to wait for graceful exit before SIGKILL
+_WAIT_TIMEOUT = 25.0    # allow graceful queue drain (10s) + state flush before SIGKILL
 _POLL_INTERVAL = 0.25   # seconds between liveness checks
 
 
