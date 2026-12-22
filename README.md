@@ -490,10 +490,21 @@ clasp/
 
 ## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, repository invariants, commit style, and PR checklist. Report security issues privately per [SECURITY.md](SECURITY.md).
+
 Useful areas for pull requests:
 
 1. Add or update provider profiles in `clasp/config/provider_catalog.py` with tests in `tests/unit/test_provider_catalog.py`.
 2. Tighten probe detection heuristics in `clasp/api/detect.py` and `clasp/api/detection.py`.
 3. Expand integration coverage for failover, queueing, and hot-reload edge cases.
 
-Run `uv run pytest` before opening a PR.
+## Credits and Attribution
+
+CLASP builds on and extends [Alishahryar1/free-claude-code](https://github.com/Alishahryar1/free-claude-code) (MIT License).
+
+- **Derived / ported from `free-claude-code` (MIT):** messaging bot subsystem (`clasp/messaging/`), Anthropic SSE formatting (`clasp/core/anthropic/sse.py`), local web tool fetch/search and egress guard (`clasp/api/web_tools/`), NVIDIA NIM voice integration (`clasp/providers/nvidia_nim_voice.py`), OpenAI Responses compatibility helpers, and corresponding messaging/web-tool tests.
+- **Original CLASP work:** pre-emptive RPM/TPM rate-limit engine (`clasp/ratelimit/`), 429 absorber with outcome-attributed failover and SSE-hold queue with bounded graceful drain (`clasp/queue/`), failover model router (`clasp/router/`), LRU + SQLite response cache and context-scoped semantic cache (`clasp/cache/`), payload optimizer (`clasp/optimizer/`), configuration/hot-reload layer (`clasp/config/`), shared-pool per-user rate limiting, `clasp vault` CLI, and Web UI hardening.
+
+## License
+
+See `LICENSE` (to be added alongside the upstream MIT copyright notice from `Alishahryar1/free-claude-code`).
