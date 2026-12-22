@@ -6,6 +6,7 @@ Unit tests for clasp.internal.routes.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
@@ -135,7 +136,7 @@ def test_get_live_status():
     }
 
     with patch("clasp.internal.routes.get_settings", return_value=settings):
-        status = _get_live_status()
+        status = asyncio.run(_get_live_status())
 
         assert isinstance(status, dict)
         assert status["status"] == "healthy"
