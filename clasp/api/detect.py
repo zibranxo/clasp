@@ -124,12 +124,16 @@ def _system_text(body: dict[str, Any]) -> str:
     return ""
 
 
+def _iter_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        return []
+    return [m for m in messages if isinstance(m, dict)]
+
+
 def _first_user_text(body: dict[str, Any]) -> str:
     """Return the text content of the first user message."""
-    messages: list[Any] = body.get("messages", [])
-    for msg in messages:
-        if not isinstance(msg, dict):
-            continue
+    for msg in _iter_messages(body):
         if msg.get("role") != "user":
             continue
         content = msg.get("content", "")
@@ -142,9 +146,7 @@ def _first_user_text(body: dict[str, Any]) -> str:
 
 def _has_image_block(body: dict[str, Any]) -> bool:
     """Return True if any message contains an image content block."""
-    for msg in body.get("messages", []):
-        if not isinstance(msg, dict):
-            continue
+    for msg in _iter_messages(body):
         content = msg.get("content", [])
         if isinstance(content, list):
             for block in content:
@@ -171,9 +173,7 @@ def _estimate_tokens(body: dict[str, Any]) -> int:
         total += len(enc.encode(_system_text(body)))
 
         # Messages
-        for msg in body.get("messages", []):
-            if not isinstance(msg, dict):
-                continue
+        for msg in _iter_messages(body):
             content = msg.get("content", "")
             if isinstance(content, str):
                 total += len(enc.encode(content))
@@ -187,9 +187,7 @@ def _estimate_tokens(body: dict[str, Any]) -> int:
     except Exception:  # noqa: BLE001
         # Fallback: ~4 chars per token
         total_chars = len(_system_text(body))
-        for msg in body.get("messages", []):
-            if not isinstance(msg, dict):
-                continue
+        for msg in _iter_messages(body):
             content = msg.get("content", "")
             if isinstance(content, str):
                 total_chars += len(content)
@@ -228,8 +226,12 @@ def detect(body: dict[str, Any]) -> RequestType:
         The inferred request type.
     """
     # ── 1. PROBE ────────────────────────────────────────────────────────────
-    max_tokens: int = body.get("max_tokens", 1024)
-    if max_tokens <= PROBE_MAX_TOKENS_CEILING:
+    max_tokens = body.get("max_tokens", 1024)
+    if (
+        isinstance(max_tokens, int)
+        and not isinstance(max_tokens, bool)
+        and max_tokens <= PROBE_MAX_TOKENS_CEILING
+    ):
         logger.debug("detect → PROBE", max_tokens=max_tokens)
         return RequestType.PROBE
 
