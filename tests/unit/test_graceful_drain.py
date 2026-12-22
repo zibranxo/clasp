@@ -30,7 +30,7 @@ class _FastProvider:
 def _make_req(loop: asyncio.AbstractEventLoop) -> QueuedRequest:
     areq = AnthropicRequest(
         body={"model": "m", "messages": [{"role": "user", "content": "hi"}]},
-        type=RequestType.CODING,
+        type=next(iter(RequestType)),
         priority=0,
     )
     return QueuedRequest(

@@ -62,7 +62,7 @@ class QueueManager:
         )
         self._seq: int = 0  # monotonic tiebreaker — prevents QueuedRequest comparison
         self._draining: bool = False
-        self._pending: set[QueuedRequest] = set()
+        self._pending: dict[int, QueuedRequest] = {}
 
     @property
     def is_draining(self) -> bool:
@@ -76,7 +76,7 @@ class QueueManager:
             logger.info("request rejected — queue is draining for shutdown")
             return
         self._seq += 1
-        self._pending.add(req)
+        self._pending[self._seq] = req
         await self._q.put((req.priority, req.enqueued_at, self._seq, req))
         logger.info(
             "request queued",
@@ -111,7 +111,7 @@ class QueueManager:
                 )
 
         aborted = 0
-        for req in list(self._pending):
+        for req in list(self._pending.values()):
             if not req.future.done():
                 req.future.set_exception(QueueShutdownError())
                 aborted += 1
@@ -147,7 +147,7 @@ class QueueManager:
 
         while True:
             try:
-                _priority, _ts, _seq, req = await self._q.get()
+                _priority, _ts, seq, req = await self._q.get()
                 selection = None
                 while selection is None:
                     selection = await selector.select(
@@ -160,7 +160,7 @@ class QueueManager:
                         if time.monotonic() - req.enqueued_at > self.max_wait_seconds:
                             if not req.future.done():
                                 req.future.set_exception(QueueTimeoutError())
-                            self._pending.discard(req)
+                            self._pending.pop(seq, None)
                             self._q.task_done()
                             break
                         await asyncio.sleep(self.drain_poll_interval)
@@ -208,7 +208,7 @@ class QueueManager:
                                 op = registry.get_key_pool(orig_name)
                                 if op is not None:
                                     await op.record_error(key_idx)
-                        self._pending.discard(req)
+                        self._pending.pop(seq, None)
                         self._q.task_done()
             except asyncio.CancelledError:
                 raise

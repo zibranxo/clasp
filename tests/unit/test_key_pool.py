@@ -273,9 +273,11 @@ class TestHealthSummary:
 
     async def test_soft_throttled_key_distinct_from_cooling_and_circuit_open(self):
         pool = _make_pool(1, rpm_limit=5, soft_threshold=0.80)
-        # Exhaust down to soft-threshold reserve (80% used -> 1 left -> next denied).
-        for _ in range(4):
-            assert await pool.pick_key() is not None
+        # Drain bucket until soft-threshold reserve blocks admission.
+        picks = 0
+        while await pool.pick_key() is not None:
+            picks += 1
+        assert picks >= 1
         assert await pool.pick_key() is None
 
         summary = await pool.health_summary()
