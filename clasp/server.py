@@ -136,6 +136,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         watcher.remove_callback(_on_config_reload)
+        # Gracefully drain queued requests before cancelling drain_task so
+        # in-flight SSE clients get either their response or a clean shutdown error.
+        try:
+            aborted = await queue_mgr.drain_gracefully(timeout_seconds=10.0)
+            if aborted:
+                logger.info("aborted unresolved queued requests on shutdown", count=aborted)
+        except Exception as e:
+            logger.warning(f"Error draining queue on shutdown: {e}")
+
         for task in (drain_task, save_task, watcher_task, refresh_task):
             task.cancel()
         try:
