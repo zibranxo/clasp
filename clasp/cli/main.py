@@ -11,14 +11,11 @@ Subcommands
 -----------
   clasp server   — Start proxy + open config UI.
   clasp claude   — Launch Claude Code through the proxy (os.execvp).
-  clasp status   — One-line status line (Sprint 6).
-  clasp stop     — Graceful shutdown via SIGTERM (Sprint 6).
-  clasp reset    — Clear provider cooldowns (Sprint 6).
-  clasp init     — Interactive first-run wizard (Sprint 6).
-
-Sprint 1 ships ``server`` and ``claude`` only.
-The other commands print a «coming soon» stub so the CLI entry point is
-complete and users get clear feedback rather than a crash.
+  clasp status   — One-line status line.
+  clasp stop     — Graceful shutdown via SIGTERM.
+  clasp reset    — Clear provider cooldowns.
+  clasp init     — Interactive first-run wizard.
+  clasp vault    — Manage passphrase-encrypted config backups.
 """
 
 from __future__ import annotations
@@ -131,82 +128,66 @@ def cmd_claude(
 
 
 # ---------------------------------------------------------------------------
-# clasp status  (Sprint 6 stub)
+# clasp status
 # ---------------------------------------------------------------------------
 
-@app.command("status", help="Print one-line proxy status (Sprint 6).")
+@app.command("status", help="Print one-line proxy status.")
 def cmd_status(
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Output as JSON."),
     ] = False,
 ) -> None:
-    try:
-        from clasp.cli.cmd_status import run  # type: ignore[import]
+    from clasp.cli.cmd_status import status_cmd
 
-        run(json_output=json_output)
-    except ImportError:
-        _sprint6_stub("status")
+    status_cmd(as_json=json_output)
 
 
 # ---------------------------------------------------------------------------
-# clasp stop  (Sprint 6 stub)
+# clasp stop
 # ---------------------------------------------------------------------------
 
-@app.command("stop", help="Gracefully stop the running CLASP server (Sprint 6).")
+@app.command("stop", help="Gracefully stop the running CLASP server.")
 def cmd_stop() -> None:
-    try:
-        from clasp.cli.cmd_stop import run  # type: ignore[import]
+    from clasp.cli.cmd_stop import stop_cmd
 
-        run()
-    except ImportError:
-        _sprint6_stub("stop")
+    stop_cmd()
 
 
 # ---------------------------------------------------------------------------
-# clasp reset  (Sprint 6 stub)
+# clasp reset
 # ---------------------------------------------------------------------------
 
-@app.command("reset", help="Reset provider cooldown state (Sprint 6).")
+@app.command("reset", help="Reset provider cooldown state.")
 def cmd_reset(
     provider: Annotated[
         Optional[str],
         typer.Argument(help="Provider to reset (omit to reset all)."),
     ] = None,
 ) -> None:
-    try:
-        from clasp.cli.cmd_reset import run  # type: ignore[import]
+    from clasp.cli.cmd_reset import reset_cmd
 
-        run(provider=provider)
-    except ImportError:
-        _sprint6_stub("reset")
+    reset_cmd(provider=provider)
 
 
 # ---------------------------------------------------------------------------
-# clasp init  (Sprint 6 stub)
+# clasp init
 # ---------------------------------------------------------------------------
 
-@app.command("init", help="Interactive first-run setup wizard (Sprint 6).")
+@app.command("init", help="Interactive first-run setup wizard.")
 def cmd_init() -> None:
-    try:
-        from clasp.cli.cmd_init import run  # type: ignore[import]
+    from clasp.cli.cmd_init import init_cmd
 
-        run()
-    except ImportError:
-        _sprint6_stub("init")
+    init_cmd()
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# clasp vault
 # ---------------------------------------------------------------------------
 
-def _sprint6_stub(command: str) -> None:
-    typer.echo(
-        f"\n  `clasp {command}` is coming in Sprint 6.\n"
-        "  For now, use the web UI at http://127.0.0.1:8082.\n",
-        err=True,
-    )
-    raise typer.Exit(0)
+from clasp.cli.cmd_vault import vault_app  # noqa: E402
+
+app.add_typer(vault_app, name="vault")
 
 
 # ---------------------------------------------------------------------------

@@ -33,6 +33,9 @@ semantic = [
     "sentence-transformers>=3.0",
     "faiss-cpu>=1.8",
 ]
+vault = [
+    "cryptography>=42",
+]
 
 [project.scripts]
 clasp = "clasp.cli.main:app"
