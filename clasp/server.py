@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 __version__ = "0.1.0"
 
@@ -54,16 +55,35 @@ def build_selector_config(settings) -> SelectorConfig:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Startup: launch the queue drain task. Shutdown: cancel it cleanly."""
+    from clasp.cache.response_cache import init_cache
     from clasp.config.settings import get_settings
-    from clasp.providers.registry import build_registry
-    
+    from clasp.config.watcher import get_watcher
+    from clasp.providers.registry import build_registry, rebuild
+
     settings = get_settings()
     build_registry(settings)
-    
+
+    # Initialise two-tier response cache (LRU + SQLite) when enabled.
+    if settings.cache.enabled:
+        app.state.cache = init_cache(
+            db_path=Path(settings.cache.sqlite_path).expanduser(),
+            memory_max_entries=settings.cache.memory_max_entries,
+            ttl_seconds=settings.cache.sqlite_ttl_seconds,
+        )
+        logger.info(
+            "response cache initialised",
+            sqlite_path=str(Path(settings.cache.sqlite_path).expanduser()),
+            memory_max=settings.cache.memory_max_entries,
+            ttl_seconds=settings.cache.sqlite_ttl_seconds,
+        )
+    else:
+        app.state.cache = None
+        logger.info("response cache disabled via config")
+
     registry: ProviderRegistry = get_registry()
     refresh_task = asyncio.create_task(registry.refresh_model_lists(settings))
     logger.info("background model list refresh task started")
-    
+
     config: SelectorConfig = build_selector_config(settings)
     cooldown_mgr: CooldownManager = get_cooldown_manager()
     queue_mgr: QueueManager = get_queue_manager()
@@ -73,10 +93,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.cooldown_mgr = cooldown_mgr
     app.state.queue_mgr = queue_mgr
 
-    from clasp.ratelimit.persistence import load_state, periodic_save_task
+    from clasp.ratelimit.persistence import load_state, periodic_save_task, save_state
     from clasp.telemetry import get_daily_counters, set_daily_counters
 
-    # Load persistent state (cooldowns + daily metrics)
+    # Load persistent state (cooldowns + failure counts + daily metrics)
     loaded_counters = await asyncio.to_thread(load_state, cooldown_mgr)
     set_daily_counters(loaded_counters)
 
@@ -95,23 +115,44 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     logger.info("queue drain task started")
 
-    # TODO: also start clasp.config.watcher's hot-reload background task
-    # here once config/watcher.py's ConfigWatcher is wired into the
-    # SelectorConfig rebuild path (today build_selector_config() is static
-    # for the lifetime of the process).
+    # Wire ConfigWatcher hot-reload so edits to config.yaml rebuild the
+    # registry and refresh SelectorConfig in place.
+    async def _on_config_reload(new_settings) -> None:
+        nonlocal registry
+        new_registry = rebuild(new_settings)
+        new_selector = build_selector_config(new_settings)
+        config.provider_chain = new_selector.provider_chain
+        config.providers = new_selector.providers
+        app.state.registry = new_registry
+        registry = new_registry
+        logger.info("hot-reload applied to registry and selector config")
+
+    watcher = get_watcher()
+    watcher.add_callback(_on_config_reload)
+    watcher_task = asyncio.create_task(watcher.run())
+    logger.info("config watcher task started")
 
     try:
         yield
     finally:
-        drain_task.cancel()
-        save_task.cancel()
+        watcher.remove_callback(_on_config_reload)
+        for task in (drain_task, save_task, watcher_task, refresh_task):
+            task.cancel()
         try:
-            await asyncio.gather(drain_task, save_task)
-        except asyncio.CancelledError:
-            pass
+            await asyncio.gather(
+                drain_task, save_task, watcher_task, refresh_task, return_exceptions=True
+            )
         except Exception as e:
             logger.warning(f"Error shutting down background tasks: {e}")
         logger.info("background tasks stopped")
+
+        # Flush latest cooldowns/failure counts/daily counters before exit.
+        try:
+            await asyncio.to_thread(
+                save_state, cooldown_mgr, daily_counters=get_daily_counters()
+            )
+        except Exception as e:
+            logger.warning(f"Error flushing rate limit state on shutdown: {e}")
 
         # ── ADOPTED FROM V2: Flush async log sinks before process exit ────
         from loguru import logger as _log
