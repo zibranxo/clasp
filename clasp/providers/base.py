@@ -24,10 +24,18 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING
+from contextvars import ContextVar
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from clasp.router.types import AnthropicRequest
+
+
+#: Tracks per-request streaming outcome across 429 failover chains without
+#: changing the `BaseProvider.stream(request, key, key_index)` signature.
+stream_outcome_var: ContextVar[dict[str, Any] | None] = ContextVar(
+    "clasp_stream_outcome", default=None
+)
 
 
 class UpstreamRateLimitError(Exception):
@@ -124,6 +132,13 @@ class BaseProvider(ABC):
             async for chunk in self._stream_raw(request, key, key_index):
                 yield chunk
         except UpstreamRateLimitError as exc:
+            outcome = stream_outcome_var.get()
+            if outcome is not None:
+                outcome["had_429"] = True
+                outcome.setdefault("failed_attempts", []).append(
+                    (self.provider_name, key_index)
+                )
+
             # Lazy import: queue.absorber imports router.selector, which in
             # turn would otherwise create an import cycle with providers.base
             # at module-load time (selector needs to type-check against
@@ -137,3 +152,8 @@ class BaseProvider(ABC):
                 retry_after_header=exc.retry_after,
             ):
                 yield chunk
+        else:
+            outcome = stream_outcome_var.get()
+            if outcome is not None:
+                outcome["served_provider"] = self.provider_name
+                outcome["served_key_index"] = key_index

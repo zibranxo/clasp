@@ -113,18 +113,47 @@ class QueueManager:
                 else:
                     provider, key, key_idx = selection
                     chunks: list[str] = []
+                    from clasp.providers.base import stream_outcome_var  # noqa: PLC0415
+
+                    drain_outcome: dict = {}
+                    tok = stream_outcome_var.set(drain_outcome)
+                    served_ok = False
                     try:
                         async for chunk in provider.stream(
                             req.request, key=key, key_index=key_idx
                         ):
                             raw = chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
                             chunks.append(raw)
+                        served_ok = True
                         if not req.future.done():
                             req.future.set_result(chunks)
                     except Exception as e:  # noqa: BLE001
                         if not req.future.done():
                             req.future.set_exception(e)
                     finally:
+                        stream_outcome_var.reset(tok)
+                        if registry is not None:
+                            served_name = drain_outcome.get("served_provider")
+                            served_idx = drain_outcome.get("served_key_index")
+                            if served_ok and not drain_outcome.get("failed_event"):
+                                if served_name is not None and served_idx is not None:
+                                    sp = registry.get_key_pool(served_name)
+                                    if sp is not None:
+                                        await sp.record_success(served_idx)
+                                elif not drain_outcome.get("had_429"):
+                                    orig_name = getattr(
+                                        provider, "name", getattr(provider, "provider_name", "")
+                                    )
+                                    op = registry.get_key_pool(orig_name)
+                                    if op is not None:
+                                        await op.record_success(key_idx)
+                            elif not served_ok and not drain_outcome.get("had_429"):
+                                orig_name = getattr(
+                                    provider, "name", getattr(provider, "provider_name", "")
+                                )
+                                op = registry.get_key_pool(orig_name)
+                                if op is not None:
+                                    await op.record_error(key_idx)
                         self._q.task_done()
             except asyncio.CancelledError:
                 raise

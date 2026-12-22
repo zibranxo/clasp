@@ -264,7 +264,7 @@ async def dispatch_stream(
     except Exception:
         settings = None
 
-    if cache is not None and settings and settings.cache.semantic_enabled:
+    if settings and settings.cache.semantic_enabled:
         from clasp.cache.semantic_cache import get_semantic_cache
         semantic_cache = get_semantic_cache(settings.cache.semantic_threshold)
         semantic_chunks = await semantic_cache.lookup(request)
@@ -495,10 +495,14 @@ async def dispatch_stream(
             # Optimization is best-effort — don't abort the request on failure.
 
     # ── dispatch + collect (so we can write a complete entry to cache) ───
+    from clasp.providers.base import stream_outcome_var  # noqa: PLC0415
+
     collected: list[bytes] = []
     success = False
     actual_tokens: int = 0
     estimated_tokens: int = anthropic_request.estimated_tokens
+    outcome: dict[str, Any] = {}
+    outcome_token = stream_outcome_var.set(outcome)
 
     try:
         async for chunk in provider.stream(
@@ -524,65 +528,97 @@ async def dispatch_stream(
         collected.append(err)
         yield err
     finally:
-        # Outcome feedback — keeps circuit breaker and TPM bucket in sync.
-        if _kp is not None:
-            if success:
-                await _kp.record_success(key_index)
-                # TPM reconciliation: try to parse actual token usage from the
-                # collected SSE stream so consume_actual() can correct the
-                # pre-flight estimate.  Falls back silently if unparseable.
+        stream_outcome_var.reset(outcome_token)
+
+        had_429 = bool(outcome.get("had_429"))
+        failed_event = bool(outcome.get("failed_event"))
+        served_provider = outcome.get("served_provider")
+        served_key_index = outcome.get("served_key_index")
+        orig_pname = (
+            getattr(provider, "name", getattr(provider, "provider_name", ""))
+            if provider
+            else ""
+        )
+
+        # Credit the provider/key that ACTUALLY served the response.
+        # Never call record_success() on a key whose 429 was absorbed via
+        # failover or queueing — doing so would wipe its cooldown and reset
+        # its consecutive-429 circuit-breaker counter.
+        effective_success = success and not failed_event
+        if effective_success:
+            if served_provider is not None and served_key_index is not None:
+                credit_pname = served_provider
+                credit_idx = served_key_index
+                credit_kp = get_registry().get_key_pool(served_provider)
+            elif had_429:
+                # 429 was absorbed via queueing (drain_task already recorded outcome).
+                credit_pname = ""
+                credit_idx = None
+                credit_kp = None
+            else:
+                # Backwards-compatibility fallback for mocks that bypass BaseProvider.stream().
+                credit_pname = orig_pname
+                credit_idx = key_index
+                credit_kp = _kp
+
+            if credit_kp is not None and credit_idx is not None:
+                await credit_kp.record_success(credit_idx)
                 try:
                     actual_tokens = _parse_actual_tokens(collected)
                     if actual_tokens > 0:
-                        await _kp.buckets[key_index].consume_actual(
+                        await credit_kp.buckets[credit_idx].consume_actual(
                             actual=actual_tokens, estimated=estimated_tokens
                         )
                 except Exception:  # noqa: BLE001
                     pass
-            else:
+        else:
+            credit_pname = orig_pname
+            if _kp is not None and not had_429:
                 await _kp.record_error(key_index)
-                
-        pname = getattr(provider, "name", getattr(provider, "provider_name", "")) if provider else ""
-        if pname:
-            _init_p_stats(pname)
-            if success:
+
+        stat_pname = credit_pname or orig_pname
+        if stat_pname:
+            _init_p_stats(stat_pname)
+            if effective_success:
                 latency_ms = round((time.monotonic() - t0) * 1000)
-                _daily_counters["providers"][pname]["_latencies"].append(latency_ms)
-                _daily_counters["providers"][pname]["requests_today"] += 1
-                
+                _daily_counters["providers"][stat_pname]["_latencies"].append(latency_ms)
+                _daily_counters["providers"][stat_pname]["requests_today"] += 1
+
                 used_tokens = actual_tokens or estimated_tokens
-                _daily_counters["providers"][pname]["tokens_today"] += used_tokens
+                _daily_counters["providers"][stat_pname]["tokens_today"] += used_tokens
                 _daily_counters["tokens_today"] += used_tokens
             else:
-                _daily_counters["providers"][pname]["errors_today"] += 1
-                
+                _daily_counters["providers"][stat_pname]["errors_today"] += 1
+
         if _LOG:
             _logger.info(
                 "service: request complete",
                 request_id=request_id,
-                provider=getattr(provider, "name", getattr(provider, "provider_name", None)),
-                key_index=key_index,
+                provider=stat_pname or orig_pname or None,
+                key_index=served_key_index if served_key_index is not None else key_index,
                 stream=True,
-                success=success,
+                success=effective_success,
+                had_429=had_429,
             )
 
     # ── STEP 9 (post-dispatch): cache the complete, successful response ──
-    if cache is not None and collected and success:
-        await cache.set(cache_key, collected)
-        
+    if collected and success and not outcome.get("failed_event"):
+        if cache is not None:
+            await cache.set(cache_key, collected)
+
         if settings and settings.cache.semantic_enabled:
             from clasp.cache.semantic_cache import get_semantic_cache
             semantic_cache = get_semantic_cache(settings.cache.semantic_threshold)
             import asyncio
             asyncio.create_task(semantic_cache.store(request, collected))
-            
+
         if _LOG:
             _logger.debug(
                 "cache write",
                 request_id=request_id,
                 cache_key=cache_key[:12],
                 chunks=len(collected),
-                provider=getattr(provider, "name", None),
+                provider=outcome.get("served_provider") or getattr(provider, "name", None),
             )
 
 
