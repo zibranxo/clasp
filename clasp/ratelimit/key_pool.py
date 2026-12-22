@@ -96,6 +96,13 @@ class KeyPool:
 
                 # Atomic check-and-consume — no race between check and deduct.
                 if not await self.buckets[idx].try_consume(estimated_tokens):
+                    wait_s = round(await self.buckets[idx].seconds_until_available(), 2)
+                    logger.debug(
+                        "key_pool: local_soft_throttle — skipping key without tripping breaker",
+                        provider=self.provider_name,
+                        key_index=idx,
+                        bucket_wait_seconds=wait_s,
+                    )
                     continue
 
                 # Log warning if this consumption pushed the bucket into
@@ -140,26 +147,33 @@ class KeyPool:
 
     async def health_summary(self) -> dict:
         healthy_count = 0
-        for i in range(len(self.keys)):
-            if not self._cooldown.is_cooling(self.provider_name, i):
-                state = await self.circuit_breakers[i].get_state()
-                if state in ("closed", "half_open"):
-                    healthy_count += 1
-        
+        soft_throttled_count = 0
         keys_info = []
         for i in range(len(self.keys)):
+            status = await self._key_status(i)
+            if status in ("healthy", "recovering", "soft_throttled"):
+                healthy_count += 1
+            if status == "soft_throttled":
+                soft_throttled_count += 1
+            bucket_wait = (
+                round(await self.buckets[i].seconds_until_available(), 2)
+                if status == "soft_throttled"
+                else 0.0
+            )
             keys_info.append({
                 "index": i,
                 "redacted": _redact(self.keys[i]),
-                "status": await self._key_status(i),
+                "status": status,
                 "rpm_used": self.buckets[i].rpm_used,
                 "rpm_limit": self.buckets[i].rpm_capacity,
                 "recovery_in": self._cooldown.seconds_remaining(self.provider_name, i),
+                "bucket_wait_seconds": bucket_wait,
             })
-            
+
         return {
             "total": len(self.keys),
             "healthy": healthy_count,
+            "soft_throttled": soft_throttled_count,
             "keys": keys_info,
         }
 
@@ -171,6 +185,8 @@ class KeyPool:
             return "circuit_open"
         if cb_state == "half_open":
             return "recovering"
+        if not await self.buckets[index].can_consume(0):
+            return "soft_throttled"
         return "healthy"
 
 
