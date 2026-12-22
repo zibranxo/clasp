@@ -77,7 +77,7 @@ def test_responses_requires_stream_true(authorized_client):
 
 @pytest.mark.anyio
 async def test_responses_successful_translation_and_streaming(test_app, authorized_client):
-    async def mock_handle_request_fn(payload, request_id, stream):
+    async def mock_handle_request_fn(payload, request_id, stream, user_id=None):
         assert payload["model"] == "nvidia_nim/meta/llama-3"
         assert payload["messages"][0]["content"] == "hello"
         assert stream is True
