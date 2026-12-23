@@ -507,4 +507,4 @@ CLASP builds on and extends [Alishahryar1/free-claude-code](https://github.com/A
 
 ## License
 
-See `LICENSE` (to be added alongside the upstream MIT copyright notice from `Alishahryar1/free-claude-code`).
+MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (preserves the upstream MIT copyright notice from `Alishahryar1/free-claude-code` commit `f7eb000`).
